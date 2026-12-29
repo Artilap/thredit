@@ -1,8 +1,12 @@
 {
   "name": "@thredit/core",
   "version": "0.1.0",
+  "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -14,7 +18,11 @@
     "type-check": "tsc --noEmit",
     "dev": "tsc --watch"
   },
+  "dependencies": {
+    "three": "^0.160.0"
+  },
   "devDependencies": {
+    "@types/three": "^0.160.0",
     "typescript": "^5.5.0"
   }
 }

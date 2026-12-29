@@ -1,0 +1,30 @@
+# История изменений (DOC/history.doc)
+
+## 2026-12-29 — Этап 0: каркас + смоук-тест стека на кубе 1×1
+
+**Сделано:**
+- `@thredit/core`: типы `EditableMesh` / `SelectionState` / `FaceMaterial` (`src/mesh.ts`),
+  конвертер `editableMeshFromGeometry()` (`src/meshConversion.ts`),
+  фабрика `createCubeMesh()` (`src/createCubeMesh.ts`), barrel `index.ts`.
+  Пакет стал ESM-only (`"type": "module"`), сборка `tsc`.
+- `@thredit/react`: zustand-стор (`editorStore.ts`, vanilla-фабрика + контекст),
+  `MeshEditorProvider` / `useEditorStore`, `BlenderOrbitControls`
+  (СКМ — вращение, Shift+СКМ — панорама, колесо — зум), компонент `MeshEditor`
+  с Canvas, пикингом граней по клику (защита от драга через `event.delta`).
+  Сборка `tsup`; `module` → `dist/index.mjs`, добавлен `exports`-маппинг.
+- `@thredit/demo`: `index.html`, `vite.config.ts`, `src/main.tsx` с оверлеем
+  статуса (кол-во граней / выделено), тексты вынесены в `src/uiTexts.ts`.
+- Новые зависимости: `@react-three/fiber@^8.16`, `@react-three/drei@^9.105`,
+  `zustand@^4.5` (react); `three` + `@types/three` (core).
+
+**Проверено:**
+- `pnpm type-check` — все пакеты; `pnpm build` — tsc + tsup + vite build.
+- Runtime-чек куба: 12 граней, `positions.length === 108`, границы ±0.5.
+- Конвертер: сфера 8×8 → 112 неиндексированных треугольников.
+- Vite dev: страница 200, трансформация модулей работает.
+
+**Грабли (для памяти):**
+- `tsc` с `composite`/`incremental` не переэммитит файлы после удаления `dist`,
+  пока не удалён `tsconfig.tsbuildinfo` — при чистой пересборке удалять оба.
+- Rollup/Vite не трансформируют CJS workspace-пакетов (реальный путь вне
+  `node_modules`) — поэтому core сразу сделан ESM-only.

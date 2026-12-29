@@ -1,9 +1,16 @@
 {
   "name": "@thredit/react",
   "version": "0.1.0",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
   "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.js"
+    }
+  },
   "files": ["dist"],
   "scripts": {
     "build": "tsup",
@@ -11,7 +18,10 @@
     "type-check": "tsc --noEmit"
   },
   "dependencies": {
-    "@thredit/core": "workspace:*"
+    "@thredit/core": "workspace:*",
+    "@react-three/drei": "^9.105.6",
+    "@react-three/fiber": "^8.16.8",
+    "zustand": "^4.5.2"
   },
   "peerDependencies": {
     "react": ">=18",

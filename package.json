@@ -1,0 +1,28 @@
+{
+  "name": "thredit",
+  "private": true,
+  "version": "0.0.1",
+  "description": "module for 3D editor",
+  "main": "index.js",
+  "scripts": {
+    "dev": "pnpm --filter @thredit/demo dev",
+    "build": "pnpm --recursive run build",
+    "type-check": "pnpm --recursive run type-check",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "devDependencies": {
+    "typescript": "^5.5.0"
+  },
+  "keywords": [],
+  "author": "Andrey Nikiforov Artilap",
+  "license": "ISC",
+  "devEngines": {
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.31.0",
+      "onFail": "download"
+    }
+  },
+  "packageManager": "pnpm@12.31.0",
+  "type": "module"
+}

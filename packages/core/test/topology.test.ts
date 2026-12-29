@@ -212,10 +212,29 @@ describe('selectEdgeLoop (цепочка соприкасающихся рёбе
     expect(selectEdgeLoop(table, ring[0])).toEqual(new Set(ring));
   });
 
-  it('валентность 3 (куб) — цикл вырождается в одно ребро', () => {
+  it('куб: Alt+клик по вертикальному ребру → замкнутое кольцо из 4 параллельных рёбер', () => {
     const { mesh, weld, table } = setup();
-    const key = edgeBetween(table, mesh, weld, [0.5, -0.5, 0.5], [0.5, 0.5, 0.5]);
-    expect(selectEdgeLoop(table, key)).toEqual(new Set([key]));
+    const ring = new Set([
+      edgeBetween(table, mesh, weld, [0.5, -0.5, 0.5], [0.5, 0.5, 0.5]),
+      edgeBetween(table, mesh, weld, [0.5, -0.5, -0.5], [0.5, 0.5, -0.5]),
+      edgeBetween(table, mesh, weld, [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5]),
+      edgeBetween(table, mesh, weld, [-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5]),
+    ]);
+    expect(selectEdgeLoop(table, [...ring][0])).toEqual(ring);
+    // старт с любого ребра кольца даёт то же множество
+    expect(selectEdgeLoop(table, [...ring][2])).toEqual(ring);
+  });
+
+  it('куб: горизонтальное ребро → замкнутое кольцо из 4 параллельных рёбер', () => {
+    const { mesh, weld, table } = setup();
+    // Все рёбра, параллельные оси X, замыкаются в кольцо вокруг куба
+    const ring = new Set([
+      edgeBetween(table, mesh, weld, [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]),
+      edgeBetween(table, mesh, weld, [0.5, 0.5, -0.5], [-0.5, 0.5, -0.5]),
+      edgeBetween(table, mesh, weld, [0.5, -0.5, -0.5], [-0.5, -0.5, -0.5]),
+      edgeBetween(table, mesh, weld, [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]),
+    ]);
+    expect(selectEdgeLoop(table, [...ring][0])).toEqual(ring);
   });
 
   it('диагональ квада не образует цикл', () => {
@@ -292,6 +311,15 @@ describe('selectionOps', () => {
     expect(sel.mode).toBe('vertex');
     sel = applyPick(sel, { type: 'vertex', vertexIndex: 0 }, 'toggle');
     expect(sel.selectedVertices).toEqual(new Set([1]));
+  });
+
+  it('applyEdgeLoopPick на кубе выделяет кольцо из 4 рёбер и ставит mode', () => {
+    const c = setup();
+    const key = edgeBetween(c.table, c.mesh, c.weld, [0.5, -0.5, 0.5], [0.5, 0.5, 0.5]);
+    const sel = applyEdgeLoopPick(emptySelection(), key, c.table, 'set');
+    expect(sel.mode).toBe('edge');
+    expect(sel.selectedEdges).toEqual(selectEdgeLoop(c.table, key));
+    expect(sel.selectedEdges.size).toBe(4);
   });
 
   it('applyEdgeLoopPick set выделяет всю цепочку соприкасающихся рёбер', () => {

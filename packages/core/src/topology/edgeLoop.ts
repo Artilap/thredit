@@ -1,68 +1,5 @@
 import type { EdgeTable, MeshEdge } from './edges';
-
-/**
- * Шаг по кольцу рёбер (edge ring): из ребра через смежный квад в
- * противоположное граничное ребро. Квад — пара копланарных
- * треугольников с общей диагональю (см. `EdgeTable.quadMate`).
- */
-interface RingStep {
-  nextKey: string;
-  /**
-   * Грань, через которую нужно продолжать обход (вне пересечённого
-   * квада), или null — следующее ребро принадлежит только кваду
-   * (граница сетки), кольцо в эту сторону заканчивается.
-   */
-  crossFace: number | null;
-}
-
-/**
- * Противоположное граничное ребро квада, содержащего `crossFaceIndex`,
- * при шаге из ребра `edgeKeyStr`. Следующий обход продолжается через
- * грань следующего ребра, не принадлежащую только что пересечённому
- * кваду — иначе цикл вырождается в «туда-обратно» внутри одного квада.
- */
-function quadStep(table: EdgeTable, edgeKeyStr: string, crossFaceIndex: number): RingStep | null {
-  const edge = table.edges.get(edgeKeyStr);
-  if (!edge) return null;
-  const mate = table.quadMate[crossFaceIndex];
-  if (mate === -1) return null;
-
-  const boundary = new Set<string>();
-  for (const face of [crossFaceIndex, mate]) {
-    for (const key of table.faceEdges[face]) boundary.add(key);
-  }
-  for (const key of boundary) {
-    if (key === edgeKeyStr) continue;
-    const candidate = table.edges.get(key);
-    if (!candidate) continue;
-    // Противоположное ребро не имеет общих логических вершин с текущим
-    if (
-      candidate.a !== edge.a &&
-      candidate.a !== edge.b &&
-      candidate.b !== edge.a &&
-      candidate.b !== edge.b
-    ) {
-      // Грань продолжения — сосед следующего ребра вне пересечённого квада
-      const nextFace = candidate.faces.find(
-        (ref) => ref.faceIndex !== crossFaceIndex && ref.faceIndex !== mate,
-      );
-      // Ребро принадлежит только кваду — тупик, но ребро всё равно часть кольца
-      return { nextKey: key, crossFace: nextFace ? nextFace.faceIndex : null };
-    }
-  }
-  return null;
-}
-
-/** Ребро-диагональ квада: его две грани — взаимные quadMate */
-function isQuadDiagonal(table: EdgeTable, key: string): boolean {
-  const edge = table.edges.get(key);
-  if (!edge || edge.faces.length !== 2) return false;
-  const [first, second] = edge.faces;
-  return (
-    table.quadMate[first.faceIndex] === second.faceIndex &&
-    table.quadMate[second.faceIndex] === first.faceIndex
-  );
-}
+import { cornerStep, isQuadDiagonal, quadStep, type RingStep } from './edgeRing';
 
 /**
  * Следующее ребро edge loop'а (правило Blender): продолжение через
@@ -100,10 +37,13 @@ function nextLoopEdge(table: EdgeTable, incomingKey: string, vertex: number): st
 
 /**
  * Выделяет edge loop — цепочку соприкасающихся рёбер начиная с
- * `startKey` (Alt+клик по ребру). Каждая пара соседних рёбер цепочки
- * имеет общую вершину; через вершины с валентностью 4 цикл идёт
- * «напрямую», на особенностях и границах останавливается. Обход идёт
- * в обе стороны; если цепочка замкнулась в цикл, вторая не обходится.
+ * `startKey` (Alt+клик по ребру). Приоритет — правило Blender:
+ * через вершины с валентностью 4 цикл идёт «напрямую»; на границах
+ * сетки и полюсах (валентность ≠ 4) останавливается. Исключение —
+ * замкнутые углы валентности 3 (куб): там обход продолжается через
+ * квад (`cornerStep`) и дальше в режиме кольца, так что на кубе
+ * выделяется кольцо из 4 параллельных рёбер. Обход идёт в обе
+ * стороны; если цепочка замкнулась в цикл, вторая не обходится.
  */
 export function selectEdgeLoop(table: EdgeTable, startKey: string): Set<string> {
   const start = table.edges.get(startKey);
@@ -114,18 +54,40 @@ export function selectEdgeLoop(table: EdgeTable, startKey: string): Set<string> 
   for (const endVertex of [start.a, start.b]) {
     let incoming = startKey;
     let vertex = endVertex;
+    /** Грань для quadStep; null — режим «через вершину» (правило Blender) */
+    let ringFace: number | null = null;
     for (let step = 0; step <= table.edges.size; step++) {
-      const next = nextLoopEdge(table, incoming, vertex);
-      if (!next) break;
+      let next: string | null = null;
+      let deadEnd = false;
+      if (ringFace === null) {
+        next = nextLoopEdge(table, incoming, vertex);
+        if (next === null) {
+          const turn = cornerStep(table, incoming, vertex, result);
+          if (turn) {
+            next = turn.nextKey;
+            ringFace = turn.crossFace;
+            deadEnd = turn.crossFace === null;
+          }
+        }
+      } else {
+        const ring = quadStep(table, incoming, ringFace);
+        if (ring) {
+          next = ring.nextKey;
+          ringFace = ring.crossFace;
+          deadEnd = ring.crossFace === null;
+        }
+      }
+      if (next === null) break;
       if (next === startKey) {
         closed = true;
         break;
       }
       if (result.has(next)) break;
       result.add(next);
+      if (deadEnd) break; // ребро принадлежит только кваду — граница сетки
       const edge = table.edges.get(next);
       if (!edge) break;
-      vertex = edge.a === vertex ? edge.b : edge.a;
+      if (ringFace === null) vertex = edge.a === vertex ? edge.b : edge.a;
       incoming = next;
     }
     if (closed) break;

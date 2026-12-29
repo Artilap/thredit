@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Canvas, type ThreeEvent } from '@react-three/fiber';
+import { OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import {
   createCubeMesh,
@@ -9,6 +10,7 @@ import {
 } from '@thredit/core';
 import { MeshEditorProvider, useEditorStore } from './MeshEditorProvider';
 import { BlenderOrbitControls } from './BlenderOrbitControls';
+import { CameraCommandExecutor, CameraGizmoOverlay, useGizmoStore, type GizmoCorner } from './gizmo';
 
 export type ThemeName = 'dark' | 'light';
 
@@ -20,6 +22,10 @@ export interface MeshEditorProps {
   theme?: ThemeName;
   /** Зарезервировано для этапа 6 (undo/redo через zundo) */
   enableUndoRedo?: boolean;
+  /** Показывать гизмо навигации камерой в углу вьюпорта */
+  gizmo?: boolean;
+  /** Угол вьюпорта для гизмо */
+  gizmoCorner?: GizmoCorner;
 }
 
 const THEMES: Record<ThemeName, { background: string; grid: string; gridCenter: string }> = {
@@ -82,6 +88,7 @@ function EditorViewport({ theme, onGeometryChange, onSelectionChange }: EditorVi
   const mesh = useEditorStore((state) => state.mesh);
   const selection = useEditorStore((state) => state.selection);
   const setMesh = useEditorStore((state) => state.setMesh);
+  const projection = useGizmoStore((state) => state.projection);
   const colors = THEMES[theme];
 
   // Начальная инициализация выполняется один раз при монтировании
@@ -95,13 +102,26 @@ function EditorViewport({ theme, onGeometryChange, onSelectionChange }: EditorVi
   }, [selection, onSelectionChange]);
 
   return (
-    <Canvas camera={{ position: [2.2, 1.8, 2.2], fov: 45 }} onContextMenu={(e) => e.preventDefault()}>
+    <Canvas onContextMenu={(e) => e.preventDefault()}>
       <color attach="background" args={[colors.background]} />
       <ambientLight intensity={0.7} />
       <directionalLight position={[3, 5, 2]} intensity={1.1} />
       <gridHelper args={[10, 10, colors.gridCenter, colors.grid]} position={[0, -0.5, 0]} />
+      <PerspectiveCamera
+        makeDefault={projection === 'perspective'}
+        position={[2.2, 1.8, 2.2]}
+        fov={45}
+      />
+      <OrthographicCamera
+        makeDefault={projection === 'orthographic'}
+        position={[2.2, 1.8, 2.2]}
+        zoom={1}
+        near={0.01}
+        far={100}
+      />
       <BlenderOrbitControls />
       <EditableMeshView />
+      <CameraCommandExecutor />
     </Canvas>
   );
 }
@@ -116,6 +136,8 @@ export function MeshEditor({
   onSelectionChange,
   theme = 'dark',
   enableUndoRedo = false,
+  gizmo = true,
+  gizmoCorner = 'top-right',
 }: MeshEditorProps) {
   const mesh = useMemo(() => resolveInitialGeometry(initialGeometry), [initialGeometry]);
 
@@ -127,6 +149,7 @@ export function MeshEditor({
           onGeometryChange={onGeometryChange}
           onSelectionChange={onSelectionChange}
         />
+        {gizmo && <CameraGizmoOverlay corner={gizmoCorner} />}
       </div>
     </MeshEditorProvider>
   );

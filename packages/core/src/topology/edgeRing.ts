@@ -75,7 +75,7 @@ function realValence(table: EdgeTable, vertex: number): number {
 }
 
 /** Вершина замкнута: все инцидентные рёбра имеют две грани (нет границы сетки) */
-function isClosedVertex(table: EdgeTable, vertex: number): boolean {
+export function isClosedVertex(table: EdgeTable, vertex: number): boolean {
   for (const key of table.vertexEdges.get(vertex) ?? []) {
     const edge = table.edges.get(key);
     if (!edge || edge.faces.length !== 2) return false;
@@ -84,17 +84,16 @@ function isClosedVertex(table: EdgeTable, vertex: number): boolean {
 }
 
 /**
- * Поворот через квад на «углу» (как у куба): замкнутая вершина
- * валентности 3, где прямое продолжение через вершину невозможно.
- * По правилу Blender (bmw_EdgeLoopWalker) чистый edge loop на таких
- * вершинах останавливается (валентность ≠ 4); thredit продолжает обход
- * через смежный квад — шаг edge ring к противоположному ребру
- * (`quadStep`). После поворота обход идёт в режиме кольца
- * (crossFace-цепочка), поэтому Alt+клик по ребру куба выделяет
- * кольцо из 4 параллельных рёбер. На границе сетки и на полюсах
- * с валентностью 5+ (как в Blender) — останов.
+ * Поворот через квад на «углу» (как у куба): замкнутая вершина,
+ * где прямое продолжение через вершину невозможно. По правилу Blender
+ * (bmw_EdgeLoopWalker) чистый edge loop на таких вершинах останавливается
+ * (валентность ≠ 4); thredit продолжает обход через смежный квад — шаг
+ * edge ring к противоположному ребру (`quadStep`). После поворота обход
+ * идёт в режиме кольца (crossFace-цепочка), поэтому Alt+клик по ребру
+ * куба выделяет кольцо из 4 параллельных рёбер. На границе сетки —
+ * останов.
  */
-export function cornerStep(
+export function quadTurn(
   table: EdgeTable,
   incomingKey: string,
   vertex: number,
@@ -103,7 +102,6 @@ export function cornerStep(
   const edge = table.edges.get(incomingKey);
   if (!edge || edge.faces.length !== 2) return null;
   if (isQuadDiagonal(table, incomingKey)) return null; // диагональ — не кольцо
-  if (realValence(table, vertex) !== 3) return null;
   if (!isClosedVertex(table, vertex)) return null;
 
   // Обе грани ребра — квады; детерминированно: первый непосещённый результат
@@ -117,4 +115,20 @@ export function cornerStep(
     if (step) return step;
   }
   return null;
+}
+
+/**
+ * Поворот через квад на вершине валентности 3 (классический «угол» куба).
+ * Отличается от `quadTurn` ограничением на валентность: применяется
+ * только когда прямое продолжение через вершину невозможно из-за
+ * валентности ≠ 4.
+ */
+export function cornerStep(
+  table: EdgeTable,
+  incomingKey: string,
+  vertex: number,
+  visited: Set<string>,
+): RingStep | null {
+  if (realValence(table, vertex) !== 3) return null;
+  return quadTurn(table, incomingKey, vertex, visited);
 }

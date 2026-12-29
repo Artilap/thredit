@@ -130,13 +130,133 @@ export function extractEdges(
   // three.js триангулируют квад именно в пару последовательных
   // треугольников с общей диагональю. Оставшиеся грани (после
   // топологических операций) сопоставляются жадно по общему ребру.
+  //
+  // Исключение — «клинья веера» (fan wedges): триангуляция n-угольной
+  // крышки цилиндра/конуса. Спаривание соседних клиньев порождает
+  // вырожденные квады (угол 360°/n при центре крышки) и зависящие от
+  // чётности артефакты: центр получает фантомную валентность, и циклы
+  // рёбер «затекают» в крышку. Поэтому такие пары квадами не считаются —
+  // n-угольная крышка остаётся набором треугольников (как в Blender).
   const quadMate = new Int32Array(faceCount).fill(-1);
-  const sharesEdge = (f: number, g: number) =>
-    faceEdges[f].some((key) => faceEdges[g].includes(key));
+
+  /** Косинус порогового угла WEDGE_MAX_ANGLE (150°) */
+  const WEDGE_COS = Math.cos((150 * Math.PI) / 180);
+  const P = mesh.positions;
+  /**
+   * Центр «веера» (fan center) — центр триангуляции n-угольной плоской
+   * крышки. Локально он не отличим от внутренней вершины триангулированной
+   * сетки квадов (те же валентность и копланарность), поэтому используется
+   * признак «мостикового цикла»: соседи центра соединены по кругу рёбрами
+   * (ободом крышки) — см. условие мостика ниже. У внутренней вершины сетки
+   * квадов цикл не замыкается из-за диагоналей соседних квадов.
+   *
+   * Рёбра-спицы центра веера никогда не спариваются в квады.
+   */
+  const fanCenters = new Map<number, boolean>();
+  const isFanCenter = (vertex: number): boolean => {
+    const cached = fanCenters.get(vertex);
+    if (cached !== undefined) return cached;
+    const keys = vertexEdges.get(vertex) ?? [];
+    let result = false;
+    const degree = keys.length;
+    if (degree >= 3) {
+      const incident = new Set<number>();
+      for (const key of keys) {
+        const edge = edges.get(key);
+        if (!edge) continue;
+        for (const ref of edge.faces) incident.add(ref.faceIndex);
+      }
+      // Все грани содержат центр (иначе часть рёбер — не спицы)
+      if (incident.size === degree) {
+        const first = faceNormal(mesh.positions, [...incident][0]);
+        let coplanar = true;
+        for (const face of incident) {
+          if (!normalsCoplanar(first, faceNormal(mesh.positions, face))) {
+            coplanar = false;
+            break;
+          }
+        }
+        if (coplanar) {
+          // Мостиковый цикл: соседи центра соединены по кругу рёбрами
+          // (ободом крышки), у каждого соседа ровно 2 таких ребра. Ребро
+          // между соседями считается «мостиком», если каждая его грань
+          // либо содержит центр, либо лежит в другой плоскости (боковая
+          // стенка). У внутренней вершины плоской сетки квадов соседи
+          // связаны диагоналями соседних квадов — копланарными гранями,
+          // не содержащими центр, — и цикл не замыкается.
+          const neighbors = new Set<number>();
+          for (const key of keys) {
+            const edge = edges.get(key);
+            if (!edge) continue;
+            if (edge.a !== vertex) neighbors.add(edge.a);
+            if (edge.b !== vertex) neighbors.add(edge.b);
+          }
+          result = true;
+          for (const x of neighbors) {
+            let bridges = 0;
+            for (const ek of vertexEdges.get(x) ?? []) {
+              const e = edges.get(ek);
+              if (!e) continue;
+              const other = e.a === x ? e.b : e.a;
+              if (other === vertex || !neighbors.has(other)) continue;
+              const isBridge = e.faces.every((ref) => {
+                if (faceVertices[ref.faceIndex].includes(vertex)) return true;
+                return !normalsCoplanar(first, faceNormal(mesh.positions, ref.faceIndex));
+              });
+              if (isBridge) bridges++;
+            }
+            if (bridges !== 2) {
+              result = false;
+              break;
+            }
+          }
+        }
+      }
+    }
+    fanCenters.set(vertex, result);
+    return result;
+  };
+  /**
+   * Является ли общее ребро граней f и g спицей веера, а не диагональю
+   * квада: один из его концов — центр веера (см. `isFanCenter`), либо у
+   * конца ребра угол между граничными рёбрами пары ≥ 150° (клин узкий,
+   * настоящий квад таким углом при диагонали не обладает — у тонких
+   * вытянутых квадов большие углы не при диагонали, а при короткой
+   * стороне).
+   */
+  const isFanWedge = (f: number, g: number, sharedKey?: string): boolean => {
+    const key = sharedKey ?? faceEdges[f].find((k) => faceEdges[g].includes(k));
+    if (!key) return false;
+    const shared = edges.get(key);
+    if (!shared) return false;
+    if (isFanCenter(shared.a) || isFanCenter(shared.b)) return true;
+    const refF = shared.faces.find((ref) => ref.faceIndex === f);
+    const refG = shared.faces.find((ref) => ref.faceIndex === g);
+    if (!refF || !refG) return false;
+    // Косинус угла в конце ребра (копия p) между направлениями
+    // p→u и p→v по копиям вершин в соответствующих гранях
+    const cosAt = (p: number, u: number, v: number): number => {
+      const ux = P[u * 3] - P[p * 3];
+      const uy = P[u * 3 + 1] - P[p * 3 + 1];
+      const uz = P[u * 3 + 2] - P[p * 3 + 2];
+      const vx = P[v * 3] - P[p * 3];
+      const vy = P[v * 3 + 1] - P[p * 3 + 1];
+      const vz = P[v * 3 + 2] - P[p * 3 + 2];
+      const lu = Math.hypot(ux, uy, uz);
+      const lv = Math.hypot(vx, vy, vz);
+      if (lu === 0 || lv === 0) return 1;
+      return (ux * vx + uy * vy + uz * vz) / (lu * lv);
+    };
+    const endA = cosAt(refF.copyA, refF.copyOpposite, refG.copyOpposite);
+    if (endA <= WEDGE_COS) return true;
+    return cosAt(refF.copyB, refF.copyOpposite, refG.copyOpposite) <= WEDGE_COS;
+  };
 
   for (let face = 0; face + 1 < faceCount; face += 2) {
     const other = face + 1;
-    if (!sharesEdge(face, other)) continue;
+    const sharedKey = faceEdges[face].find((k) => faceEdges[other].includes(k));
+    if (sharedKey === undefined) continue;
+    if (isFanWedge(face, other, sharedKey)) continue;
     if (!normalsCoplanar(faceNormal(mesh.positions, face), faceNormal(mesh.positions, other))) {
       continue;
     }
@@ -152,6 +272,7 @@ export function extractEdges(
       if (!edge) continue;
       const other = edge.faces.find((ref) => ref.faceIndex !== face);
       if (!other || quadMate[other.faceIndex] !== -1) continue;
+      if (isFanWedge(face, other.faceIndex, key)) continue;
       if (!normalsCoplanar(normal, faceNormal(mesh.positions, other.faceIndex))) continue;
       quadMate[face] = other.faceIndex;
       quadMate[other.faceIndex] = face;

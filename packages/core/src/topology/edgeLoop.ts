@@ -1,5 +1,5 @@
 import type { EdgeTable, MeshEdge } from './edges';
-import { cornerStep, isQuadDiagonal, quadStep, type RingStep } from './edgeRing';
+import { cornerStep, isClosedVertex, isQuadDiagonal, quadStep, quadTurn, type RingStep } from './edgeRing';
 
 /**
  * Следующее ребро edge loop'а (правило Blender): продолжение через
@@ -36,14 +36,44 @@ function nextLoopEdge(table: EdgeTable, incomingKey: string, vertex: number): st
 }
 
 /**
+ * Тупик-полюс: ребро `nextKey` продолжается из вершины `vertex` в
+ * замкнутую вершину-полюс (например, центр веерной крышки цилиндра —
+ * артефакт триангуляции n-угольника), из которой продолжение
+ * невозможно ни правилом Blender, ни поворотом через квад. Такая
+ * вершина замкнута (без границы сетки), но имеет валентность 5+
+ * из-за спиц веера. Граница сетки не считается полюсом: у неё есть
+ * граничные рёбра (isClosedVertex = false) и цикл обязан просто
+ * остановиться.
+ */
+function isPoleDeadEnd(
+  table: EdgeTable,
+  nextKey: string,
+  vertex: number,
+  visited: Set<string>,
+): boolean {
+  const edge = table.edges.get(nextKey);
+  if (!edge) return false;
+  const far = edge.a === vertex ? edge.b : edge.a;
+  if (nextLoopEdge(table, nextKey, far) !== null) return false;
+  if (cornerStep(table, nextKey, far, visited) !== null) return false;
+  return isClosedVertex(table, far);
+}
+
+/**
  * Выделяет edge loop — цепочку соприкасающихся рёбер начиная с
  * `startKey` (Alt+клик по ребру). Приоритет — правило Blender:
  * через вершины с валентностью 4 цикл идёт «напрямую»; на границах
- * сетки и полюсах (валентность ≠ 4) останавливается. Исключение —
- * замкнутые углы валентности 3 (куб): там обход продолжается через
- * квад (`cornerStep`) и дальше в режиме кольца, так что на кубе
- * выделяется кольцо из 4 параллельных рёбер. Обход идёт в обе
- * стороны; если цепочка замкнулась в цикл, вторая не обходится.
+ * сетки и полюсах (валентность ≠ 4) останавливается. Исключения:
+ *  - замкнутые углы валентности 3 (куб): обход продолжается через
+ *    квад (`cornerStep`) и дальше в режиме кольца, так что на кубе
+ *    выделяется кольцо из 4 параллельных рёбер;
+ *  - прямое продолжение ведёт в тупик-полюс (центр веерной крышки,
+ *    `isPoleDeadEnd`): вместо захода в тупик выполняется поворот через
+ *    квад (`quadTurn`) — Alt+клик по вертикальному ребру цилиндра
+ *    с крышками выделяет кольцо из всех вертикальных рёбер, как в
+ *    Blender, независимо от чётности спаривания веера крышки.
+ * Обход идёт в обе стороны; если цепочка замкнулась в цикл, вторая
+ * не обходится.
  */
 export function selectEdgeLoop(table: EdgeTable, startKey: string): Set<string> {
   const start = table.edges.get(startKey);
@@ -61,6 +91,15 @@ export function selectEdgeLoop(table: EdgeTable, startKey: string): Set<string> 
       let deadEnd = false;
       if (ringFace === null) {
         next = nextLoopEdge(table, incoming, vertex);
+        if (next !== null && isPoleDeadEnd(table, next, vertex, result)) {
+          // Прямое продолжение упирается в полюс — поворачиваем через квад
+          const turn = quadTurn(table, incoming, vertex, result);
+          if (turn) {
+            next = turn.nextKey;
+            ringFace = turn.crossFace;
+            deadEnd = turn.crossFace === null;
+          }
+        }
         if (next === null) {
           const turn = cornerStep(table, incoming, vertex, result);
           if (turn) {

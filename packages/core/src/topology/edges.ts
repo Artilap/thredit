@@ -43,6 +43,8 @@ export interface EdgeTable {
    * общая диагональ) или -1, если квад не обнаружен.
    */
   quadMate: Int32Array;
+  /** Исходные координаты копий вершин (3 float на копию) — для геометрических проверок обхода */
+  positions: Float32Array;
 }
 
 /** Порог копланарности нормалей двух треугольников одного квада */
@@ -280,5 +282,33 @@ export function extractEdges(
     }
   }
 
-  return { edges, faceEdges, faceVertices, vertexEdges, quadMate };
+  return { edges, faceEdges, faceVertices, vertexEdges, quadMate, positions: mesh.positions };
+}
+
+/**
+ * Плоский веер-полюс: все грани вокруг вершины взаимно копланарны —
+ * плоская крышка цилиндра (триангуляция n-угольника). Кривой веер
+ * (полюс сферы, апекс конуса) не планарен: нормали смежных веерных
+ * треугольников различаются на угол ~360°/N. Используется при обходе
+ * edge loop для решения, выполнять ли у тупик-полюса поворот через квад:
+ * для плоской крышки — да (эмуляция n-gon cap из Blender), для кривого
+ * полюса — нет (цикл останавливается на полюсе).
+ */
+export function isPlanarFanPole(table: EdgeTable, vertex: number): boolean {
+  const faces = new Set<number>();
+  for (const key of table.vertexEdges.get(vertex) ?? []) {
+    const edge = table.edges.get(key);
+    if (!edge) continue;
+    for (const ref of edge.faces) faces.add(ref.faceIndex);
+  }
+  let reference: [number, number, number] | null = null;
+  for (const face of faces) {
+    const normal = faceNormal(table.positions, face);
+    if (reference === null) {
+      reference = normal;
+      continue;
+    }
+    if (!normalsCoplanar(reference, normal)) return false;
+  }
+  return true;
 }

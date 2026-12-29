@@ -1,4 +1,4 @@
-import type { EdgeTable, MeshEdge } from './edges';
+import { isPlanarFanPole, type EdgeTable, type MeshEdge } from './edges';
 import { cornerStep, isClosedVertex, isQuadDiagonal, quadStep, quadTurn, type RingStep } from './edgeRing';
 
 /**
@@ -43,20 +43,20 @@ function nextLoopEdge(table: EdgeTable, incomingKey: string, vertex: number): st
  * вершина замкнута (без границы сетки), но имеет валентность 5+
  * из-за спиц веера. Граница сетки не считается полюсом: у неё есть
  * граничные рёбра (isClosedVertex = false) и цикл обязан просто
- * остановиться.
+ * остановиться. Возвращает вершину-полюс или null.
  */
-function isPoleDeadEnd(
+function poleDeadEnd(
   table: EdgeTable,
   nextKey: string,
   vertex: number,
   visited: Set<string>,
-): boolean {
+): number | null {
   const edge = table.edges.get(nextKey);
-  if (!edge) return false;
+  if (!edge) return null;
   const far = edge.a === vertex ? edge.b : edge.a;
-  if (nextLoopEdge(table, nextKey, far) !== null) return false;
-  if (cornerStep(table, nextKey, far, visited) !== null) return false;
-  return isClosedVertex(table, far);
+  if (nextLoopEdge(table, nextKey, far) !== null) return null;
+  if (cornerStep(table, nextKey, far, visited) !== null) return null;
+  return isClosedVertex(table, far) ? far : null;
 }
 
 /**
@@ -67,11 +67,16 @@ function isPoleDeadEnd(
  *  - замкнутые углы валентности 3 (куб): обход продолжается через
  *    квад (`cornerStep`) и дальше в режиме кольца, так что на кубе
  *    выделяется кольцо из 4 параллельных рёбер;
- *  - прямое продолжение ведёт в тупик-полюс (центр веерной крышки,
- *    `isPoleDeadEnd`): вместо захода в тупик выполняется поворот через
- *    квад (`quadTurn`) — Alt+клик по вертикальному ребру цилиндра
- *    с крышками выделяет кольцо из всех вертикальных рёбер, как в
- *    Blender, независимо от чётности спаривания веера крышки.
+ *  - прямое продолжение ведёт в тупик-полюс с ПЛОСКИМ веером
+ *    (`poleDeadEnd` + `isPlanarFanPole` — крышка цилиндра): вместо
+ *    захода в тупик выполняется поворот через квад (`quadTurn`) —
+ *    Alt+клик по вертикальному ребру цилиндра с крышками выделяет
+ *    кольцо из всех вертикальных рёбер, как в Blender с n-gon
+ *    крышкой, независимо от чётности спаривания веера.
+ * Кривой веер (полюс сферы, апекс конуса) тупиком-крышкой не
+ * считается: цикл включает спицу и останавливается на полюсе —
+ * Alt+клик по вертикальному ребру сферы выделяет меридиан «от
+ * полюса до полюса» без рёбер соседних колонок.
  * Обход идёт в обе стороны; если цепочка замкнулась в цикл, вторая
  * не обходится.
  */
@@ -91,8 +96,9 @@ export function selectEdgeLoop(table: EdgeTable, startKey: string): Set<string> 
       let deadEnd = false;
       if (ringFace === null) {
         next = nextLoopEdge(table, incoming, vertex);
-        if (next !== null && isPoleDeadEnd(table, next, vertex, result)) {
-          // Прямое продолжение упирается в полюс — поворачиваем через квад
+        const pole = next !== null ? poleDeadEnd(table, next, vertex, result) : null;
+        if (pole !== null && isPlanarFanPole(table, pole)) {
+          // Тупик — плоская крышка (цилиндр): поворачиваем через квад
           const turn = quadTurn(table, incoming, vertex, result);
           if (turn) {
             next = turn.nextKey;
@@ -100,6 +106,8 @@ export function selectEdgeLoop(table: EdgeTable, startKey: string): Set<string> 
             deadEnd = turn.crossFace === null;
           }
         }
+        // Иначе (кривой веер: полюс сферы, апекс конуса) next — спица:
+        // цикл включает её и останавливается на полюсе
         if (next === null) {
           const turn = cornerStep(table, incoming, vertex, result);
           if (turn) {

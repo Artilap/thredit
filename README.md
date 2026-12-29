@@ -133,7 +133,7 @@ pnpm install @thredit/react @thredit/core
 import { MeshEditor } from '@thredit/react';
 
 <MeshEditor
-  initialGeometry="box"            // или передать THREE.BufferGeometry
+  initialGeometry="box"            // пресеты: 'box' | 'sphere' | 'cone' | 'cylinder' — или THREE.BufferGeometry
   onGeometryChange={(geo) => {}}
   onSelectionChange={(sel) => {}}
   theme="dark"

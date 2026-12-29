@@ -1,6 +1,13 @@
 /** Все тексты UI демо-приложения — в одном модуле */
 export const TEXTS = {
-  title: 'thredit — смоук-демо (куб 1×1)',
+  title: 'thredit — смоук-демо',
+  shapeLabel: 'Фигура',
+  shapes: {
+    box: 'Куб',
+    sphere: 'Сфера',
+    cone: 'Конус',
+    cylinder: 'Цилиндр',
+  },
   facesCount: 'Граней',
   edgesCount: 'Рёбер',
   verticesCount: 'Вершин',

@@ -1,12 +1,37 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MeshEditor } from '@thredit/react';
-import { buildVertexWeldMap, extractEdges, type EditableMesh, type SelectionState } from '@thredit/core';
+import {
+  buildVertexWeldMap,
+  extractEdges,
+  type EditableMesh,
+  type PrimitiveType,
+  type SelectionState,
+} from '@thredit/core';
 import { TEXTS } from './uiTexts';
+
+const SHAPES = ['box', 'sphere', 'cone', 'cylinder'] as const;
+
+const shapePickerStyle: CSSProperties = {
+  position: 'absolute',
+  top: 12,
+  left: 12,
+  padding: '10px 14px',
+  borderRadius: 8,
+  background: 'rgba(20, 20, 24, 0.8)',
+  color: '#e8e8ec',
+  fontFamily: 'system-ui, sans-serif',
+  fontSize: 13,
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
+  pointerEvents: 'auto',
+  userSelect: 'none',
+};
 
 const overlayStyle: CSSProperties = {
   position: 'absolute',
-  top: 12,
+  top: 56,
   left: 12,
   padding: '10px 14px',
   borderRadius: 8,
@@ -19,7 +44,18 @@ const overlayStyle: CSSProperties = {
   userSelect: 'none',
 };
 
+const selectStyle: CSSProperties = {
+  padding: '4px 8px',
+  borderRadius: 6,
+  background: '#2a2a30',
+  color: '#e8e8ec',
+  border: '1px solid #44444c',
+  fontSize: 13,
+  fontFamily: 'inherit',
+};
+
 function App() {
+  const [shape, setShape] = useState<PrimitiveType>('box');
   const [facesCount, setFacesCount] = useState(0);
   const [edgesCount, setEdgesCount] = useState(0);
   const [verticesCount, setVerticesCount] = useState(0);
@@ -40,11 +76,26 @@ function App() {
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%' }}>
       <MeshEditor
-        initialGeometry="box"
+        key={shape}
+        initialGeometry={shape}
         onGeometryChange={handleGeometryChange}
         onSelectionChange={handleSelectionChange}
         theme="dark"
       />
+      <label style={shapePickerStyle}>
+        {TEXTS.shapeLabel}:
+        <select
+          style={selectStyle}
+          value={shape}
+          onChange={(event) => setShape(event.target.value as PrimitiveType)}
+        >
+          {SHAPES.map((option) => (
+            <option key={option} value={option}>
+              {TEXTS.shapes[option]}
+            </option>
+          ))}
+        </select>
+      </label>
       <div style={overlayStyle}>
         <div>{TEXTS.title}</div>
         <div>

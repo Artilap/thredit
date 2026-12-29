@@ -3,9 +3,13 @@ import { Canvas } from '@react-three/fiber';
 import { OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import {
+  createConeMesh,
   createCubeMesh,
+  createCylinderMesh,
+  createSphereMesh,
   editableMeshFromGeometry,
   type EditableMesh,
+  type PrimitiveType,
   type SelectionState,
 } from '@thredit/core';
 import { MeshEditorProvider, useEditorStore } from './MeshEditorProvider';
@@ -16,8 +20,8 @@ import { EditableMeshView } from './selection/EditableMeshView';
 export type ThemeName = 'dark' | 'light';
 
 export interface MeshEditorProps {
-  /** Пресет 'box' или готовая THREE.BufferGeometry */
-  initialGeometry?: 'box' | THREE.BufferGeometry;
+  /** Пресет ('box' | 'sphere' | 'cone' | 'cylinder') или готовая THREE.BufferGeometry */
+  initialGeometry?: PrimitiveType | THREE.BufferGeometry;
   onGeometryChange?: (mesh: EditableMesh) => void;
   onSelectionChange?: (selection: SelectionState) => void;
   theme?: ThemeName;
@@ -34,12 +38,20 @@ const THEMES: Record<ThemeName, { background: string; grid: string; gridCenter: 
   light: { background: '#eef0f3', grid: '#c4c8cf', gridCenter: '#a8adb8' },
 };
 
+const PRIMITIVE_FACTORIES: Record<PrimitiveType, () => EditableMesh> = {
+  box: () => createCubeMesh(1),
+  sphere: () => createSphereMesh(0.5, 16, 12),
+  cone: () => createConeMesh(0.5, 1, 16),
+  cylinder: () => createCylinderMesh(0.5, 1, 16),
+};
+
 function resolveInitialGeometry(initial: NonNullable<MeshEditorProps['initialGeometry']>): EditableMesh {
   if (typeof initial === 'string') {
-    if (initial !== 'box') {
+    const factory = PRIMITIVE_FACTORIES[initial];
+    if (!factory) {
       throw new Error(`[thredit] unknown initialGeometry preset: "${initial}"`);
     }
-    return createCubeMesh(1);
+    return factory();
   }
   return editableMeshFromGeometry(initial);
 }

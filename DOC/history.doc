@@ -236,3 +236,33 @@ dev-сервер отдаёт страницу и трансформирован
   пока не удалён `tsconfig.tsbuildinfo` — при чистой пересборке удалять оба.
 - Rollup/Vite не трансформируют CJS workspace-пакетов (реальный путь вне
   `node_modules`) — поэтому core сразу сделан ESM-only.
+
+## 2026-12-29 — Примитивы: сфера, конус, цилиндр + выбор в демо
+
+**Цель:** тестирование редактора на фигурах кроме куба; выбор фигуры — выпадающий список слева вверху экрана демо.
+
+**Изменения:**
+- `@thredit/core`: новый модуль `src/createPrimitiveMeshes.ts` — фабрики
+  `createSphereMesh(0.5, 16, 12)`, `createConeMesh(0.5, 1, 16)`,
+  `createCylinderMesh(0.5, 1, 16)` и тип `PrimitiveType` ('box' | 'sphere' |
+  'cone' | 'cylinder'). Все фабрики идут через `editableMeshFromGeometry`
+  (неиндексированный формат) и `geometry.dispose()`, по образцу `createCubeMesh`.
+- `@thredit/react`: `MeshEditorProps.initialGeometry` расширен до
+  `PrimitiveType | THREE.BufferGeometry`; выбор фабрики через
+  `PRIMITIVE_FACTORIES` вместо if/throw.
+- `@thredit/demo`: выпадающий список фигур (`<select>`) слева вверху в отдельном
+  контейнере с `pointerEvents: 'auto'` (оверлей статистики сдвинут на top:56);
+  `<MeshEditor key={shape}>` — полный ремоунт и пересоздание стора при смене
+  фигуры; тексты списка — в `src/uiTexts.ts`.
+- Тесты: `packages/core/test/primitives.test.ts` — 8 тестов (число треугольников,
+  weld-топология, радиусы, формат EditableMesh).
+
+**Проверено:**
+- `pnpm type-check`, `pnpm build` (tsc + tsup + vite), `pnpm --filter @thredit/core test` — 37/37.
+
+**Грабли (для памяти):**
+- ConeGeometry (через CylinderGeometry с radiusTop=0) даёт 3R треугольников
+  (2 на боковой сегмент + веер основания), а не 2R — вырожденный треугольник
+  у апекса не отбрасывается.
+- Центры крышек цилиндра/основания конуса — отдельные вершины на оси Y,
+  учитываются weld-картой.

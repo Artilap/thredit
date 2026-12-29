@@ -1,0 +1,87 @@
+import { useEffect, useMemo, useRef } from 'react';
+import * as THREE from 'three';
+import { buildLogicalPositions, buildVertexWeldMap, extractEdges } from '@thredit/core';
+import { useEditorStore } from '../MeshEditorProvider';
+import { useBoxSelect } from '../hooks/useBoxSelect';
+import { usePicking, type MeshTopology } from '../hooks/usePicking';
+import { useSelectionKeyboard } from '../hooks/useSelectionKeyboard';
+import { FACE_BASE_COLOR } from './colors';
+import { FaceHighlight } from './FaceHighlight';
+import { HighlightedEdges } from './HighlightedEdges';
+import { VertexPointsOverlay } from './VertexPointsOverlay';
+import { WireframeOverlay } from './WireframeOverlay';
+
+/**
+ * Рендер редактируемого меша с системой выделения этапа 2:
+ * единый hover-пикинг (вершина > ребро > грань), каркас и точки
+ * вершин поверх сетки, подсветка граней через color-атрибут.
+ */
+export function EditableMeshView() {
+  const mesh = useEditorStore((state) => state.mesh);
+  const meshRef = useRef<THREE.Mesh>(null);
+
+  const topology = useMemo<MeshTopology | null>(() => {
+    if (!mesh) return null;
+    const weld = buildVertexWeldMap(mesh.positions);
+    const table = extractEdges(mesh, weld);
+    return {
+      positions: mesh.positions,
+      weld,
+      table,
+      logicalPositions: buildLogicalPositions(mesh.positions, weld),
+    };
+  }, [mesh]);
+
+  const geometry = useMemo(() => {
+    if (!mesh) return null;
+    const bufferGeometry = new THREE.BufferGeometry();
+    bufferGeometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
+    const colors = new Float32Array(mesh.positions.length);
+    for (let i = 0; i < colors.length; i += 3) {
+      colors[i] = FACE_BASE_COLOR.r;
+      colors[i + 1] = FACE_BASE_COLOR.g;
+      colors[i + 2] = FACE_BASE_COLOR.b;
+    }
+    bufferGeometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    bufferGeometry.computeVertexNormals();
+    return bufferGeometry;
+  }, [mesh]);
+
+  useEffect(() => () => geometry?.dispose(), [geometry]);
+
+  const { hover } = usePicking({ meshRef, topology });
+  useSelectionKeyboard(topology);
+  useBoxSelect(topology, mesh);
+
+  if (!mesh || !topology || !geometry) return null;
+  const faceCount = mesh.positions.length / 9;
+
+  return (
+    <>
+      <mesh ref={meshRef} geometry={geometry}>
+        <meshStandardMaterial vertexColors />
+      </mesh>
+      <FaceHighlight
+        geometry={geometry}
+        faceCount={faceCount}
+        quadMate={topology.table.quadMate}
+        hover={hover}
+      />
+      <WireframeOverlay
+        table={topology.table}
+        logicalPositions={topology.logicalPositions}
+        hover={hover}
+      />
+      <HighlightedEdges
+        table={topology.table}
+        logicalPositions={topology.logicalPositions}
+        hover={hover}
+      />
+      <VertexPointsOverlay
+        logicalPositions={topology.logicalPositions}
+        logicalCount={topology.weld.logicalCount}
+        hover={hover}
+      />
+    </>
+  );
+}

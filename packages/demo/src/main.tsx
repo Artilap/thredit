@@ -1,7 +1,7 @@
 import { useCallback, useState, type CSSProperties } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MeshEditor } from '@thredit/react';
-import type { EditableMesh, SelectionState } from '@thredit/core';
+import { buildVertexWeldMap, extractEdges, type EditableMesh, type SelectionState } from '@thredit/core';
 import { TEXTS } from './uiTexts';
 
 const overlayStyle: CSSProperties = {
@@ -21,14 +21,20 @@ const overlayStyle: CSSProperties = {
 
 function App() {
   const [facesCount, setFacesCount] = useState(0);
-  const [selectedFaces, setSelectedFaces] = useState(0);
+  const [edgesCount, setEdgesCount] = useState(0);
+  const [verticesCount, setVerticesCount] = useState(0);
+  const [selected, setSelected] = useState<SelectionState | null>(null);
 
   const handleGeometryChange = useCallback((mesh: EditableMesh) => {
     setFacesCount(mesh.positions.length / 9);
+    const weld = buildVertexWeldMap(mesh.positions);
+    const table = extractEdges(mesh, weld);
+    setEdgesCount(table.edges.size);
+    setVerticesCount(weld.logicalCount);
   }, []);
 
   const handleSelectionChange = useCallback((selection: SelectionState) => {
-    setSelectedFaces(selection.selectedFaces.size);
+    setSelected(selection);
   }, []);
 
   return (
@@ -42,10 +48,13 @@ function App() {
       <div style={overlayStyle}>
         <div>{TEXTS.title}</div>
         <div>
-          {TEXTS.facesCount}: {facesCount}
+          {TEXTS.facesCount}: {facesCount} · {TEXTS.edgesCount}: {edgesCount} ·{' '}
+          {TEXTS.verticesCount}: {verticesCount}
         </div>
         <div>
-          {TEXTS.selectedFaces}: {selectedFaces}
+          {TEXTS.selectedFaces}: {selected?.selectedFaces.size ?? 0} · {TEXTS.selectedEdges}:{' '}
+          {selected?.selectedEdges.size ?? 0} · {TEXTS.selectedVertices}:{' '}
+          {selected?.selectedVertices.size ?? 0}
         </div>
         <div>{TEXTS.hint}</div>
       </div>

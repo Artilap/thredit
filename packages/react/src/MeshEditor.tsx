@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react';
-import { Canvas, type ThreeEvent } from '@react-three/fiber';
+import { Canvas } from '@react-three/fiber';
 import { OrthographicCamera, PerspectiveCamera } from '@react-three/drei';
 import * as THREE from 'three';
 import {
@@ -11,6 +11,7 @@ import {
 import { MeshEditorProvider, useEditorStore } from './MeshEditorProvider';
 import { BlenderOrbitControls } from './BlenderOrbitControls';
 import { CameraCommandExecutor, CameraGizmoOverlay, useGizmoStore, type GizmoCorner } from './gizmo';
+import { EditableMeshView } from './selection/EditableMeshView';
 
 export type ThemeName = 'dark' | 'light';
 
@@ -33,9 +34,6 @@ const THEMES: Record<ThemeName, { background: string; grid: string; gridCenter: 
   light: { background: '#eef0f3', grid: '#c4c8cf', gridCenter: '#a8adb8' },
 };
 
-/** Порог смещения указателя (px): меньше — клик-пикинг, больше — вращение вида */
-const PICK_MAX_DELTA = 4;
-
 function resolveInitialGeometry(initial: NonNullable<MeshEditorProps['initialGeometry']>): EditableMesh {
   if (typeof initial === 'string') {
     if (initial !== 'box') {
@@ -44,38 +42,6 @@ function resolveInitialGeometry(initial: NonNullable<MeshEditorProps['initialGeo
     return createCubeMesh(1);
   }
   return editableMeshFromGeometry(initial);
-}
-
-function EditableMeshView() {
-  const mesh = useEditorStore((state) => state.mesh);
-  const setSelection = useEditorStore((state) => state.setSelection);
-
-  const geometry = useMemo(() => {
-    if (!mesh) return null;
-    const bufferGeometry = new THREE.BufferGeometry();
-    bufferGeometry.setAttribute('position', new THREE.BufferAttribute(mesh.positions, 3));
-    bufferGeometry.computeVertexNormals();
-    return bufferGeometry;
-  }, [mesh]);
-
-  if (!mesh || !geometry) return null;
-
-  const handlePick = (event: ThreeEvent<MouseEvent>) => {
-    event.stopPropagation();
-    if (event.delta > PICK_MAX_DELTA || event.faceIndex == null) return;
-    setSelection({
-      mode: 'face',
-      selectedFaces: new Set([event.faceIndex]),
-      selectedEdges: new Set(),
-      selectedVertices: new Set(),
-    });
-  };
-
-  return (
-    <mesh geometry={geometry} onClick={handlePick}>
-      <meshStandardMaterial color="#c8ccd4" />
-    </mesh>
-  );
 }
 
 interface EditorViewportProps {

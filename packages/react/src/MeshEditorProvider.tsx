@@ -34,3 +34,15 @@ export function useEditorStore<T>(selector: (state: EditorState) => T): T {
   }
   return useStore(store, selector);
 }
+
+/**
+ * Доступ к API стора без подписки на рендер — для обработчиков
+ * событий (пикинг, клавиатура, рамка), читающих getState().
+ */
+export function useEditorStoreApi(): EditorStore {
+  const store = useContext(EditorStoreContext);
+  if (!store) {
+    throw new Error('[thredit] useEditorStoreApi must be used inside <MeshEditorProvider>');
+  }
+  return store;
+}

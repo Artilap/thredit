@@ -1,0 +1,188 @@
+import type { EditMode, SelectionState } from '../mesh';
+import type { EdgeTable } from './edges';
+import { selectEdgeLoop } from './edgeLoop';
+import type { VertexWeldMap } from './weldVertices';
+
+export type SelectionModifier = 'set' | 'toggle';
+
+export type PickTarget =
+  | { type: 'face'; faceIndex: number }
+  | { type: 'edge'; edgeKey: string }
+  | { type: 'vertex'; vertexIndex: number };
+
+/** Пустое выделение; режим по умолчанию — 'face' (решение этапа 2) */
+export function emptySelection(mode: EditMode = 'face'): SelectionState {
+  return {
+    mode,
+    selectedFaces: new Set(),
+    selectedEdges: new Set(),
+    selectedVertices: new Set(),
+  };
+}
+
+/** Глубокая копия выделения (Set-ы копируются) */
+export function cloneSelection(prev: SelectionState): SelectionState {
+  return {
+    mode: prev.mode,
+    selectedFaces: new Set(prev.selectedFaces),
+    selectedEdges: new Set(prev.selectedEdges),
+    selectedVertices: new Set(prev.selectedVertices),
+  };
+}
+
+function toggleSet<T>(set: Set<T>, value: T): void {
+  if (set.has(value)) set.delete(value);
+  else set.add(value);
+}
+
+/**
+ * Разворачивает треугольник в квад: возвращает саму грань и её
+ * копланарного близнеца (если есть). Выделение грани происходит
+ * целиком квадом, а не отдельным треугольником.
+ */
+function quadFaces(faceIndex: number, quadMate: Int32Array | null | undefined): number[] {
+  const mate = quadMate ? quadMate[faceIndex] : -1;
+  return mate >= 0 && mate !== faceIndex ? [faceIndex, mate] : [faceIndex];
+}
+
+function addTo(
+  selection: SelectionState,
+  target: PickTarget,
+  quadMate: Int32Array | null | undefined,
+): void {
+  if (target.type === 'face') {
+    for (const face of quadFaces(target.faceIndex, quadMate)) {
+      selection.selectedFaces.add(face);
+    }
+  } else if (target.type === 'edge') {
+    selection.selectedEdges.add(target.edgeKey);
+  } else {
+    selection.selectedVertices.add(target.vertexIndex);
+  }
+}
+
+function toggleIn(
+  selection: SelectionState,
+  target: PickTarget,
+  quadMate: Int32Array | null | undefined,
+): void {
+  if (target.type === 'face') {
+    const faces = quadFaces(target.faceIndex, quadMate);
+    if (selection.selectedFaces.has(target.faceIndex)) {
+      for (const face of faces) selection.selectedFaces.delete(face);
+    } else {
+      for (const face of faces) selection.selectedFaces.add(face);
+    }
+  } else if (target.type === 'edge') {
+    toggleSet(selection.selectedEdges, target.edgeKey);
+  } else {
+    toggleSet(selection.selectedVertices, target.vertexIndex);
+  }
+}
+
+/**
+ * Выделение одиночного элемента.
+ * 'set' — заменить всё выделение элементом (простой клик),
+ * 'toggle' — добавить/убрать из текущего (Shift+клик).
+ * Поле mode заполняется типом последнего выделенного элемента.
+ * Для граней указывается карта квадов (quadMate из EdgeTable) —
+ * выделяется/снимается целиком квад из двух треугольников.
+ */
+export function applyPick(
+  prev: SelectionState,
+  target: PickTarget,
+  modifier: SelectionModifier = 'set',
+  quadMate: Int32Array | null = null,
+): SelectionState {
+  if (modifier === 'set') {
+    const next = emptySelection(target.type);
+    addTo(next, target, quadMate);
+    return next;
+  }
+  const next = cloneSelection(prev);
+  next.mode = target.type;
+  toggleIn(next, target, quadMate);
+  return next;
+}
+
+/**
+ * Alt+клик по ребру: выделяет цикл рёбер. При toggle, если весь цикл
+ * уже выделен — снимает его, иначе добавляет.
+ */
+export function applyEdgeLoopPick(
+  prev: SelectionState,
+  key: string,
+  table: EdgeTable,
+  modifier: SelectionModifier = 'set',
+): SelectionState {
+  const loop = selectEdgeLoop(table, key);
+  if (loop.size === 0) return applyPick(prev, { type: 'edge', edgeKey: key }, modifier);
+
+  if (modifier === 'set') {
+    return {
+      mode: 'edge',
+      selectedFaces: new Set(),
+      selectedEdges: loop,
+      selectedVertices: new Set(),
+    };
+  }
+  const next = cloneSelection(prev);
+  next.mode = 'edge';
+  let allSelected = true;
+  for (const edge of loop) {
+    if (!next.selectedEdges.has(edge)) {
+      allSelected = false;
+      break;
+    }
+  }
+  for (const edge of loop) {
+    if (allSelected) next.selectedEdges.delete(edge);
+    else next.selectedEdges.add(edge);
+  }
+  return next;
+}
+
+/**
+ * Рамка (B): выделение списка элементов, попавших в прямоугольник.
+ * При 'set' предыдущее выделение заменяется; mode сохраняется прежним.
+ * Грани разворачиваются в квады через quadMate (см. applyPick).
+ */
+export function applyBoxPick(
+  prev: SelectionState,
+  targets: PickTarget[],
+  modifier: SelectionModifier = 'set',
+  quadMate: Int32Array | null = null,
+): SelectionState {
+  if (targets.length === 0 && modifier === 'toggle') return cloneSelection(prev);
+  const next = emptySelection(prev.mode);
+  if (modifier === 'set') {
+    for (const target of targets) addTo(next, target, quadMate);
+    return next;
+  }
+  const base = cloneSelection(prev);
+  for (const target of targets) toggleIn(base, target, quadMate);
+  return base;
+}
+
+/** Выделить всё (A): все грани, рёбра и логические вершины */
+export function selectAll(
+  prev: SelectionState,
+  table: EdgeTable,
+  weld: VertexWeldMap,
+): SelectionState {
+  const faces = new Set<number>();
+  for (let face = 0; face < table.faceEdges.length; face++) faces.add(face);
+  const vertices = new Set<number>();
+  for (let v = 0; v < weld.logicalCount; v++) vertices.add(v);
+  return {
+    mode: prev.mode,
+    selectedFaces: faces,
+    selectedEdges: new Set(table.edges.keys()),
+    selectedVertices: vertices,
+  };
+}
+
+/** Снять всё выделение (Alt+A или Esc), mode сохраняется */
+export function clearSelection(prev: SelectionState): SelectionState {
+  return emptySelection(prev.mode);
+}

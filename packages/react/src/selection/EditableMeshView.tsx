@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { buildLogicalPositions, buildVertexWeldMap, extractEdges } from '@thredit/core';
 import { useEditorStore } from '../MeshEditorProvider';
-import { useBoxSelect } from '../hooks/useBoxSelect';
 import { usePicking, type MeshTopology } from '../hooks/usePicking';
 import { useSelectionKeyboard } from '../hooks/useSelectionKeyboard';
 import { FACE_BASE_COLOR } from './colors';
@@ -51,7 +50,6 @@ export function EditableMeshView() {
 
   const { hover } = usePicking({ meshRef, topology });
   useSelectionKeyboard(topology);
-  useBoxSelect(topology, mesh);
 
   if (!mesh || !topology || !geometry) return null;
   const faceCount = mesh.positions.length / 9;

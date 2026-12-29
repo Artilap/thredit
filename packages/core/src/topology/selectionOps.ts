@@ -1,6 +1,6 @@
 import type { EditMode, SelectionState } from '../mesh';
 import type { EdgeTable } from './edges';
-import { selectEdgeLoop } from './edgeLoop';
+import { selectEdgeLoop, selectFaceRing } from './edgeLoop';
 import type { VertexWeldMap } from './weldVertices';
 
 export type SelectionModifier = 'set' | 'toggle';
@@ -106,8 +106,9 @@ export function applyPick(
 }
 
 /**
- * Alt+клик по ребру: выделяет цикл рёбер. При toggle, если весь цикл
- * уже выделен — снимает его, иначе добавляет.
+ * Alt+клик по ребру: выделяет edge loop — цепочку соприкасающихся
+ * рёбер (см. selectEdgeLoop). При toggle, если весь цикл уже выделен —
+ * снимает его, иначе добавляет.
  */
 export function applyEdgeLoopPick(
   prev: SelectionState,
@@ -143,25 +144,42 @@ export function applyEdgeLoopPick(
 }
 
 /**
- * Рамка (B): выделение списка элементов, попавших в прямоугольник.
- * При 'set' предыдущее выделение заменяется; mode сохраняется прежним.
- * Грани разворачиваются в квады через quadMate (см. applyPick).
+ * Alt+клик по грани: выделяет кольцо граней — полосу соприкасающихся
+ * квадов (см. selectFaceRing). При toggle, если всё кольцо уже
+ * выделено — снимает его, иначе добавляет.
  */
-export function applyBoxPick(
+export function applyFaceRingPick(
   prev: SelectionState,
-  targets: PickTarget[],
+  faceIndex: number,
+  table: EdgeTable,
   modifier: SelectionModifier = 'set',
-  quadMate: Int32Array | null = null,
+  startEdgeKey?: string,
 ): SelectionState {
-  if (targets.length === 0 && modifier === 'toggle') return cloneSelection(prev);
-  const next = emptySelection(prev.mode);
+  const ring = selectFaceRing(table, faceIndex, startEdgeKey);
+  if (ring.size === 0) return applyPick(prev, { type: 'face', faceIndex }, modifier);
+
   if (modifier === 'set') {
-    for (const target of targets) addTo(next, target, quadMate);
-    return next;
+    return {
+      mode: 'face',
+      selectedFaces: ring,
+      selectedEdges: new Set(),
+      selectedVertices: new Set(),
+    };
   }
-  const base = cloneSelection(prev);
-  for (const target of targets) toggleIn(base, target, quadMate);
-  return base;
+  const next = cloneSelection(prev);
+  next.mode = 'face';
+  let allSelected = true;
+  for (const face of ring) {
+    if (!next.selectedFaces.has(face)) {
+      allSelected = false;
+      break;
+    }
+  }
+  for (const face of ring) {
+    if (allSelected) next.selectedFaces.delete(face);
+    else next.selectedFaces.add(face);
+  }
+  return next;
 }
 
 /** Выделить всё (A): все грани, рёбра и логические вершины */

@@ -6,10 +6,9 @@ import type { MeshTopology } from './usePicking';
 
 /**
  * Клавиатура выделения (этап 2; Tab/1/2/3/G/S/R — этап 3):
- *  B      — включить/выключить рамку выделения;
  *  A      — выделить всё;
  *  Alt+A  — снять всё;
- *  Esc    — выйти из рамки либо снять выделение.
+ *  Esc    — снять выделение.
  * Работает и на Windows, и на Mac (Meta не используется).
  */
 export function useSelectionKeyboard(topology: MeshTopology | null): void {
@@ -30,11 +29,6 @@ export function useSelectionKeyboard(topology: MeshTopology | null): void {
       const state = store.getState();
       const key = event.key.toLowerCase();
 
-      if (key === 'b' || key === 'и') {
-        event.preventDefault();
-        store.setState({ boxSelectActive: !state.boxSelectActive });
-        return;
-      }
       if (key === 'a' || key === 'ф') {
         event.preventDefault();
         const next = event.altKey
@@ -44,10 +38,6 @@ export function useSelectionKeyboard(topology: MeshTopology | null): void {
         return;
       }
       if (event.key === 'Escape') {
-        if (state.boxSelectActive) {
-          store.setState({ boxSelectActive: false });
-          return;
-        }
         store.setState({ selection: clearSelection(state.selection) });
       }
     };

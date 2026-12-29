@@ -125,19 +125,37 @@ export function extractEdges(
     }
   }
 
-  // Для каждой грани ищем копланарного близнеца по кваду (общая диагональ)
+  // Сопоставление копланарных половин квада (мьютуальное).
+  // Приоритет — соседние в буфере грани (2q, 2q+1): встроенные геометрии
+  // three.js триангулируют квад именно в пару последовательных
+  // треугольников с общей диагональю. Оставшиеся грани (после
+  // топологических операций) сопоставляются жадно по общему ребру.
   const quadMate = new Int32Array(faceCount).fill(-1);
+  const sharesEdge = (f: number, g: number) =>
+    faceEdges[f].some((key) => faceEdges[g].includes(key));
+
+  for (let face = 0; face + 1 < faceCount; face += 2) {
+    const other = face + 1;
+    if (!sharesEdge(face, other)) continue;
+    if (!normalsCoplanar(faceNormal(mesh.positions, face), faceNormal(mesh.positions, other))) {
+      continue;
+    }
+    quadMate[face] = other;
+    quadMate[other] = face;
+  }
+
   for (let face = 0; face < faceCount; face++) {
+    if (quadMate[face] !== -1) continue;
     const normal = faceNormal(mesh.positions, face);
     for (const key of faceEdges[face]) {
       const edge = edges.get(key);
       if (!edge) continue;
       const other = edge.faces.find((ref) => ref.faceIndex !== face);
-      if (!other) continue;
-      if (normalsCoplanar(normal, faceNormal(mesh.positions, other.faceIndex))) {
-        quadMate[face] = other.faceIndex;
-        break;
-      }
+      if (!other || quadMate[other.faceIndex] !== -1) continue;
+      if (!normalsCoplanar(normal, faceNormal(mesh.positions, other.faceIndex))) continue;
+      quadMate[face] = other.faceIndex;
+      quadMate[other.faceIndex] = face;
+      break;
     }
   }
 

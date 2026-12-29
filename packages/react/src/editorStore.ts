@@ -12,11 +12,8 @@ export const EMPTY_SELECTION: SelectionState = {
 export interface EditorState {
   mesh: EditableMesh | null;
   selection: SelectionState;
-  /** Активна рамка выделения (B); снимается после применения или Esc */
-  boxSelectActive: boolean;
   setMesh: (mesh: EditableMesh | null) => void;
   setSelection: (selection: SelectionState) => void;
-  setBoxSelectActive: (active: boolean) => void;
 }
 
 export type EditorStore = StoreApi<EditorState>;
@@ -25,9 +22,7 @@ export function createEditorStore(mesh: EditableMesh | null = null): EditorStore
   return createStore<EditorState>((set) => ({
     mesh,
     selection: EMPTY_SELECTION,
-    boxSelectActive: false,
     setMesh: (mesh) => set({ mesh }),
     setSelection: (selection) => set({ selection }),
-    setBoxSelectActive: (boxSelectActive) => set({ boxSelectActive }),
   }));
 }

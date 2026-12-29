@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { EdgeTable, PickTarget, VertexWeldMap } from '@thredit/core';
-import { applyEdgeLoopPick, applyPick, clearSelection } from '@thredit/core';
+import { applyEdgeLoopPick, applyFaceRingPick, applyPick, clearSelection } from '@thredit/core';
 import { useEditorStoreApi } from '../MeshEditorProvider';
 import {
   distanceToSegmentPx,
@@ -42,7 +42,8 @@ export interface UsePickingResult {
 /**
  * Единый hover-пикинг без переключения режимов (решение этапа 2).
  * Приоритет: вершина (>10px) > ребро (>8px) > грань (raycast).
- * Клик — set, Shift+клик — toggle, Alt+клик по ребру — цикл,
+ * Клик — set, Shift+клик — toggle, Alt+клик по ребру — цепочка
+ * соприкасающихся рёбер, Alt+клик по грани — кольцо граней,
  * клик по фону — снять всё. Raycast — только в обработчиках событий.
  */
 export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingResult {
@@ -131,6 +132,8 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
       let next = null;
       if (event.altKey && target?.type === 'edge') {
         next = applyEdgeLoopPick(state.selection, target.edgeKey, topo.table, modifier);
+      } else if (event.altKey && target?.type === 'face') {
+        next = applyFaceRingPick(state.selection, target.faceIndex, topo.table, modifier);
       } else if (target) {
         next = applyPick(state.selection, target, modifier, topo.table.quadMate);
       } else if (!event.shiftKey) {
@@ -144,7 +147,6 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
   useEffect(() => {
     const dom = gl.domElement;
     const onMove = (event: PointerEvent) => {
-      if (store.getState().boxSelectActive) return;
       const now = performance.now();
       if (now - lastMoveAtRef.current < HOVER_THROTTLE_MS) return;
       lastMoveAtRef.current = now;
@@ -158,7 +160,6 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
       const down = downRef.current;
       downRef.current = null;
       if (!down || down.button !== 0) return;
-      if (store.getState().boxSelectActive) return;
       // Драг камеры (орбита) не считается кликом
       if (Math.hypot(event.clientX - down.x, event.clientY - down.y) > CLICK_MAX_DELTA_PX) return;
       handlePick(event);

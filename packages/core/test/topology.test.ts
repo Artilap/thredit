@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { createCubeMesh } from '../src/createCubeMesh';
+import type { EditableMesh } from '../src/mesh';
 import { edgeKey, extractEdges, type EdgeTable } from '../src/topology/edges';
-import { findQuadDiagonalKey, selectEdgeLoop } from '../src/topology/edgeLoop';
+import { selectEdgeLoop, selectFaceRing } from '../src/topology/edgeLoop';
 import {
-  applyBoxPick,
   applyEdgeLoopPick,
+  applyFaceRingPick,
   applyPick,
   clearSelection,
   emptySelection,
   selectAll,
-  type PickTarget,
 } from '../src/topology/selectionOps';
 import { buildVertexWeldMap, logicalPosition } from '../src/topology/weldVertices';
 
@@ -17,6 +17,86 @@ const EPS = 1e-6;
 
 function setup() {
   const mesh = createCubeMesh(1);
+  const weld = buildVertexWeldMap(mesh.positions);
+  const table = extractEdges(mesh, weld);
+  return { mesh, weld, table };
+}
+
+/** Плоская сетка cols×rows квадов в плоскости XY (квад = 2 треугольника) */
+function createGridMesh(cols: number, rows: number): EditableMesh {
+  const positions: number[] = [];
+  const push = (x: number, y: number) => positions.push(x, y, 0);
+  for (let j = 0; j < rows; j++) {
+    for (let i = 0; i < cols; i++) {
+      push(i, j);
+      push(i + 1, j);
+      push(i + 1, j + 1);
+      push(i, j);
+      push(i + 1, j + 1);
+      push(i, j + 1);
+    }
+  }
+  return {
+    id: 'grid',
+    positions: new Float32Array(positions),
+    colors: null,
+    uvs: null,
+    faceMaterials: new Map(),
+  };
+}
+
+/** Боковая поверхность цилиндра из квадов (без крышек), ряды по z = 0..rows */
+function createCylinderSideMesh(cols: number, rows: number): EditableMesh {
+  const positions: number[] = [];
+  const at = (k: number, row: number): [number, number, number] => {
+    const angle = (2 * Math.PI * (k % cols)) / cols;
+    return [Math.cos(angle), Math.sin(angle), row];
+  };
+  for (let row = 0; row < rows; row++) {
+    for (let k = 0; k < cols; k++) {
+      const a = at(k, row);
+      const b = at(k + 1, row);
+      const c = at(k + 1, row + 1);
+      const d = at(k, row + 1);
+      positions.push(...a, ...b, ...c, ...a, ...c, ...d);
+    }
+  }
+  return {
+    id: 'cylinder',
+    positions: new Float32Array(positions),
+    colors: null,
+    uvs: null,
+    faceMaterials: new Map(),
+  };
+}
+
+/** Одиночный треугольник (меш без квадов) */
+function createTriangleMesh(): EditableMesh {
+  return {
+    id: 'tri',
+    positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+    colors: null,
+    uvs: null,
+    faceMaterials: new Map(),
+  };
+}
+
+function setupGrid(cols = 3, rows = 2) {
+  const mesh = createGridMesh(cols, rows);
+  const weld = buildVertexWeldMap(mesh.positions);
+  const table = extractEdges(mesh, weld);
+  return { mesh, weld, table };
+}
+
+function setupCylinder(cols = 4, rows = 2) {
+  const mesh = createCylinderSideMesh(cols, rows);
+  const weld = buildVertexWeldMap(mesh.positions);
+  const table = extractEdges(mesh, weld);
+  return { mesh, weld, table };
+}
+
+function setupTriangle() {
+  const mesh = createTriangleMesh();
   const weld = buildVertexWeldMap(mesh.positions);
   const table = extractEdges(mesh, weld);
   return { mesh, weld, table };
@@ -105,49 +185,43 @@ describe('extractEdges (куб 1×1)', () => {
   });
 });
 
-describe('selectEdgeLoop (куб 1×1)', () => {
-  it('вертикальное ребро → цикл из 4 вертикальных рёбер', () => {
-    const { mesh, weld, table } = setup();
-    const key = edgeBetween(table, mesh, weld, [0.5, -0.5, 0.5], [0.5, 0.5, 0.5]);
-    const loop = selectEdgeLoop(table, key);
-    expect(loop.size).toBe(4);
-    expect(loop.has(key)).toBe(true);
-    for (const edgeKeyStr of loop) {
-      const edge = table.edges.get(edgeKeyStr);
-      expect(edge).toBeDefined();
-      if (!edge) continue;
-      const pa = logicalPosition(mesh.positions, weld, edge.a);
-      const pb = logicalPosition(mesh.positions, weld, edge.b);
-      // Вертикальность: x и z совпадают, y различается
-      expect(pa[0]).toBeCloseTo(pb[0], 5);
-      expect(pa[2]).toBeCloseTo(pb[2], 5);
-      expect(pa[1]).not.toBeCloseTo(pb[1], 5);
-    }
+describe('selectEdgeLoop (цепочка соприкасающихся рёбер)', () => {
+  it('горизонтальное ребро среднего ряда → цепочка из 3 рёбер', () => {
+    const { mesh, weld, table } = setupGrid();
+    const left = edgeBetween(table, mesh, weld, [0, 1, 0], [1, 1, 0]);
+    const mid = edgeBetween(table, mesh, weld, [1, 1, 0], [2, 1, 0]);
+    const right = edgeBetween(table, mesh, weld, [2, 1, 0], [3, 1, 0]);
+    expect(selectEdgeLoop(table, mid)).toEqual(new Set([left, mid, right]));
   });
 
-  it('горизонтальное ребро верхней границы → замкнутый цикл из 4 рёбер', () => {
+  it('вертикальное ребро → 2 ребра, стоп на границе сетки', () => {
+    const { mesh, weld, table } = setupGrid();
+    const lower = edgeBetween(table, mesh, weld, [1, 0, 0], [1, 1, 0]);
+    const upper = edgeBetween(table, mesh, weld, [1, 1, 0], [1, 2, 0]);
+    expect(selectEdgeLoop(table, lower)).toEqual(new Set([lower, upper]));
+  });
+
+  it('замкнутое кольцо из 4 рёбер на цилиндре из квадов', () => {
+    const { mesh, weld, table } = setupCylinder(4, 2);
+    const ring = [
+      edgeBetween(table, mesh, weld, [1, 0, 1], [0, 1, 1]),
+      edgeBetween(table, mesh, weld, [0, 1, 1], [-1, 0, 1]),
+      edgeBetween(table, mesh, weld, [-1, 0, 1], [0, -1, 1]),
+      edgeBetween(table, mesh, weld, [0, -1, 1], [1, 0, 1]),
+    ];
+    expect(selectEdgeLoop(table, ring[0])).toEqual(new Set(ring));
+  });
+
+  it('валентность 3 (куб) — цикл вырождается в одно ребро', () => {
     const { mesh, weld, table } = setup();
-    const key = edgeBetween(table, mesh, weld, [-0.5, 0.5, -0.5], [0.5, 0.5, -0.5]);
-    const loop = selectEdgeLoop(table, key);
-    expect(loop.size).toBe(4);
-    expect(loop.has(key)).toBe(true);
-    // Цикл не содержит диагоналей и связен: каждое ребро граничит с двумя
-    const diagonalKey = findQuadDiagonalKey(table);
-    for (const edgeKeyStr of loop) {
-      const edge = table.edges.get(edgeKeyStr);
-      expect(edge).toBeDefined();
-      expect(edgeKeyStr).not.toBe(diagonalKey);
-    }
+    const key = edgeBetween(table, mesh, weld, [0.5, -0.5, 0.5], [0.5, 0.5, 0.5]);
+    expect(selectEdgeLoop(table, key)).toEqual(new Set([key]));
   });
 
   it('диагональ квада не образует цикл', () => {
-    const { table } = setup();
-    const key = findQuadDiagonalKey(table);
-    expect(key).not.toBeNull();
-    if (!key) return;
-    const loop = selectEdgeLoop(table, key);
-    expect(loop.size).toBe(1);
-    expect(loop.has(key)).toBe(true);
+    const { mesh, weld, table } = setupGrid();
+    const key = edgeBetween(table, mesh, weld, [0, 0, 0], [1, 1, 0]);
+    expect(selectEdgeLoop(table, key)).toEqual(new Set([key]));
   });
 
   it('неизвестный ключ → пустое множество', () => {
@@ -156,10 +230,49 @@ describe('selectEdgeLoop (куб 1×1)', () => {
   });
 });
 
+describe('selectFaceRing (полоса соприкасающихся квадов)', () => {
+  it('куб: кольцо вокруг любой грани — 4 квада (8 треугольников)', () => {
+    const { table } = setup();
+    const ring = selectFaceRing(table, 0);
+    expect(ring.size).toBe(8);
+    // каждая грань кольца имеет свою пару квада в кольце
+    for (const face of ring) {
+      expect(ring.has(table.quadMate[face])).toBe(true);
+    }
+    const quads = new Set<number>();
+    for (const face of ring) quads.add(Math.min(face, table.quadMate[face]));
+    expect(quads.size).toBe(4);
+  });
+
+  it('вертикальное стартовое ребро → горизонтальная полоса из 3 квадов', () => {
+    const { mesh, weld, table } = setupGrid();
+    const start = edgeBetween(table, mesh, weld, [1, 0, 0], [1, 1, 0]);
+    expect(selectFaceRing(table, 2, start)).toEqual(new Set([0, 1, 2, 3, 4, 5]));
+  });
+
+  it('горизонтальное стартовое ребро → вертикальная полоса из 2 квадов', () => {
+    const { mesh, weld, table } = setupGrid();
+    const start = edgeBetween(table, mesh, weld, [1, 0, 0], [2, 0, 0]);
+    expect(selectFaceRing(table, 2, start)).toEqual(new Set([2, 3, 8, 9]));
+  });
+
+  it('полоса останавливается на границе сетки', () => {
+    const { mesh, weld, table } = setupGrid(2, 2);
+    const start = edgeBetween(table, mesh, weld, [0, 0, 0], [0, 1, 0]);
+    // кольцо вертикальных рёбер → горизонтальная полоса квадов (0,0) и (1,0)
+    expect(selectFaceRing(table, 0, start)).toEqual(new Set([0, 1, 2, 3]));
+  });
+
+  it('на треугольном меше вырождается в одиночную грань', () => {
+    const { table } = setupTriangle();
+    expect(table.quadMate[0]).toBe(-1);
+    expect(selectFaceRing(table, 0)).toEqual(new Set([0]));
+  });
+});
+
 describe('selectionOps', () => {
   const { mesh, weld, table } = setup();
   const edgeA = edgeBetween(table, mesh, weld, [0.5, -0.5, 0.5], [0.5, 0.5, 0.5]);
-  const edgeB = edgeBetween(table, mesh, weld, [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5]);
 
   it('applyPick set заменяет выделение и ставит mode', () => {
     const prev = applyPick(emptySelection(), { type: 'face', faceIndex: 3 }, 'set');
@@ -181,38 +294,42 @@ describe('selectionOps', () => {
     expect(sel.selectedVertices).toEqual(new Set([1]));
   });
 
-  it('applyEdgeLoopPick set выделяет весь цикл', () => {
-    const sel = applyEdgeLoopPick(emptySelection(), edgeA, table, 'set');
+  it('applyEdgeLoopPick set выделяет всю цепочку соприкасающихся рёбер', () => {
+    const g = setupGrid();
+    const mid = edgeBetween(g.table, g.mesh, g.weld, [1, 1, 0], [2, 1, 0]);
+    const sel = applyEdgeLoopPick(emptySelection(), mid, g.table, 'set');
     expect(sel.mode).toBe('edge');
-    expect(sel.selectedEdges.size).toBe(4);
-    expect(sel.selectedEdges.has(edgeA)).toBe(true);
+    expect(sel.selectedEdges).toEqual(selectEdgeLoop(g.table, mid));
+    expect(sel.selectedEdges.size).toBe(3);
   });
 
   it('applyEdgeLoopPick toggle снимает полностью выделенный цикл', () => {
-    const full = applyEdgeLoopPick(emptySelection(), edgeA, table, 'set');
-    const toggled = applyEdgeLoopPick(full, edgeA, table, 'toggle');
+    const g = setupGrid();
+    const mid = edgeBetween(g.table, g.mesh, g.weld, [1, 1, 0], [2, 1, 0]);
+    const full = applyEdgeLoopPick(emptySelection(), mid, g.table, 'set');
+    const toggled = applyEdgeLoopPick(full, mid, g.table, 'toggle');
     expect(toggled.selectedEdges.size).toBe(0);
-    const partial = applyEdgeLoopPick(emptySelection(), edgeA, table, 'set');
+    const partial = applyEdgeLoopPick(emptySelection(), mid, g.table, 'set');
     partial.selectedEdges.delete([...partial.selectedEdges][0]);
-    const added = applyEdgeLoopPick(partial, edgeA, table, 'toggle');
-    expect(added.selectedEdges).toEqual(selectEdgeLoop(table, edgeA));
+    const added = applyEdgeLoopPick(partial, mid, g.table, 'toggle');
+    expect(added.selectedEdges).toEqual(selectEdgeLoop(g.table, mid));
   });
 
-  it('applyBoxPick set заменяет, toggle комбинирует с существующим', () => {
-    const targets: PickTarget[] = [
-      { type: 'vertex', vertexIndex: 0 },
-      { type: 'vertex', vertexIndex: 1 },
-      { type: 'edge', edgeKey: edgeB },
-    ];
-    const boxed = applyBoxPick(emptySelection('face'), targets, 'set');
-    expect(boxed.selectedVertices).toEqual(new Set([0, 1]));
-    expect(boxed.selectedEdges).toEqual(new Set([edgeB]));
-    expect(boxed.mode).toBe('face');
+  it('applyFaceRingPick set выделяет кольцо граней и ставит mode', () => {
+    const sel = applyFaceRingPick(emptySelection(), 0, table, 'set');
+    expect(sel.mode).toBe('face');
+    expect(sel.selectedFaces).toEqual(selectFaceRing(table, 0));
+    expect(sel.selectedFaces.size).toBe(8);
+  });
 
-    const withFace = applyPick(boxed, { type: 'face', faceIndex: 5 }, 'set');
-    const combined = applyBoxPick(withFace, [{ type: 'vertex', vertexIndex: 2 }], 'toggle');
-    expect(combined.selectedVertices).toEqual(new Set([2]));
-    expect(combined.selectedFaces).toEqual(new Set([5]));
+  it('applyFaceRingPick toggle снимает полностью выделенное кольцо', () => {
+    const full = applyFaceRingPick(emptySelection(), 0, table, 'set');
+    const toggled = applyFaceRingPick(full, 0, table, 'toggle');
+    expect(toggled.selectedFaces.size).toBe(0);
+    const partial = applyFaceRingPick(emptySelection(), 0, table, 'set');
+    partial.selectedFaces.delete([...partial.selectedFaces][0]);
+    const added = applyFaceRingPick(partial, 0, table, 'toggle');
+    expect(added.selectedFaces).toEqual(selectFaceRing(table, 0));
   });
 
   it('selectAll и clearSelection', () => {
@@ -259,14 +376,11 @@ describe('выделение грани целиком квадом (quadMate)',
     expect(off.selectedFaces.size).toBe(0);
   });
 
-  it('applyBoxPick разворачивает грани в квады', () => {
-    const sel = applyBoxPick(
-      emptySelection(),
-      [{ type: 'face', faceIndex: quad.f }],
-      'set',
-      table.quadMate,
-    );
-    expect(sel.selectedFaces).toEqual(new Set([quad.f, quad.mate]));
+  it('кольцо граней содержит обе половины кликнутого квада', () => {
+    const ring = selectFaceRing(table, quad.f);
+    expect(ring.has(quad.f)).toBe(true);
+    expect(ring.has(quad.mate)).toBe(true);
+    expect(ring.size).toBe(8);
   });
 
   it('без карты квадов (null) выделяется один треугольник', () => {

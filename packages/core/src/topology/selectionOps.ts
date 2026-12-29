@@ -6,7 +6,7 @@ import type { VertexWeldMap } from './weldVertices';
 export type SelectionModifier = 'set' | 'toggle';
 
 export type PickTarget =
-  | { type: 'face'; faceIndex: number }
+  | { type: 'face'; faceIndex: number; startEdgeKey?: string }
   | { type: 'edge'; edgeKey: string }
   | { type: 'vertex'; vertexIndex: number };
 
@@ -145,7 +145,9 @@ export function applyEdgeLoopPick(
 
 /**
  * Alt+клик по грани: выделяет кольцо граней — полосу соприкасающихся
- * квадов (см. selectFaceRing). При toggle, если всё кольцо уже
+ * квадов (см. selectFaceRing). `startEdgeKey` — граничное ребро квада,
+ * задающее направление кольца; выбирается по месту клика (ближайшее к
+ * курсору граничное ребро квада). При toggle, если всё кольцо уже
  * выделено — снимает его, иначе добавляет.
  */
 export function applyFaceRingPick(

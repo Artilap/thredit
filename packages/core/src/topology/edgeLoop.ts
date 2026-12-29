@@ -135,6 +135,23 @@ export function selectEdgeLoop(table: EdgeTable, startKey: string): Set<string> 
 }
 
 /**
+ * Граничные рёбра квада (грань + её quadMate) без общей диагонали —
+ * 4 ребра для квада, 3 для одинокого треугольника (mate < 0).
+ * Используется для выбора направления кольца граней по месту клика.
+ */
+export function quadBoundaryEdges(table: EdgeTable, faceIndex: number): string[] {
+  const mate = table.quadMate[faceIndex];
+  const own = table.faceEdges[faceIndex];
+  if (mate < 0) return [...own];
+  const diagonal = new Set(own.filter((key) => table.faceEdges[mate].includes(key)));
+  const boundary: string[] = [];
+  for (const key of [...own, ...table.faceEdges[mate]]) {
+    if (!diagonal.has(key) && !boundary.includes(key)) boundary.push(key);
+  }
+  return boundary;
+}
+
+/**
  * Выделяет кольцо граней (face ring) — полосу соприкасающихся квадов
  * вокруг `faceIndex` (Alt+клик по грани). Строится edge ring от
  * граничного ребра квада (шаг через квад к противоположному ребру),
@@ -151,14 +168,7 @@ export function selectFaceRing(
   const mate = table.quadMate[faceIndex];
   if (mate < 0) return new Set([faceIndex]);
 
-  // Граничные рёбра квада без диагонали
-  const diagonal = new Set(
-    table.faceEdges[faceIndex].filter((key) => table.faceEdges[mate].includes(key)),
-  );
-  const boundary: string[] = [];
-  for (const key of [...table.faceEdges[faceIndex], ...table.faceEdges[mate]]) {
-    if (!diagonal.has(key) && !boundary.includes(key)) boundary.push(key);
-  }
+  const boundary = quadBoundaryEdges(table, faceIndex);
 
   let start = startEdgeKey ?? null;
   if (!start) {

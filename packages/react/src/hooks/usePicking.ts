@@ -2,8 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import type { EdgeTable, PickTarget, VertexWeldMap } from '@thredit/core';
-import { applyEdgeLoopPick, applyFaceRingPick, applyPick, clearSelection } from '@thredit/core';
+import {
+  applyEdgeLoopPick,
+  applyFaceRingPick,
+  applyPick,
+  clearSelection,
+} from '@thredit/core';
 import { useEditorStoreApi } from '../MeshEditorProvider';
+import { nearestQuadEdgeToCursor } from '../selection/nearestQuadEdge';
 import {
   distanceToSegmentPx,
   isBehindCamera,
@@ -43,7 +49,8 @@ export interface UsePickingResult {
  * Единый hover-пикинг без переключения режимов (решение этапа 2).
  * Приоритет: вершина (>10px) > ребро (>8px) > грань (raycast).
  * Клик — set, Shift+клик — toggle, Alt+клик по ребру — цепочка
- * соприкасающихся рёбер, Alt+клик по грани — кольцо граней,
+ * соприкасающихся рёбер, Alt+клик по грани — кольцо граней (направление —
+ * по ближайшему к месту клика граничному ребру квада: сектор или кольцо),
  * клик по фону — снять всё. Raycast — только в обработчиках событий.
  */
 export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingResult {
@@ -115,7 +122,16 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
       const hits = raycaster.intersectObject(mesh, false);
       const hit = hits.find((h) => h.faceIndex !== undefined);
       if (hit && hit.faceIndex !== undefined) {
-        return { type: 'face', faceIndex: hit.faceIndex };
+        // Ребро квада, ближайшее к курсору, — направление кольца при Alt+клик
+        const startEdgeKey = nearestQuadEdgeToCursor(
+          topo.table,
+          hit.faceIndex,
+          projector,
+          topo.logicalPositions,
+          px,
+          py,
+        );
+        return { type: 'face', faceIndex: hit.faceIndex, startEdgeKey };
       }
       return null;
     },
@@ -133,7 +149,13 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
       if (event.altKey && target?.type === 'edge') {
         next = applyEdgeLoopPick(state.selection, target.edgeKey, topo.table, modifier);
       } else if (event.altKey && target?.type === 'face') {
-        next = applyFaceRingPick(state.selection, target.faceIndex, topo.table, modifier);
+        next = applyFaceRingPick(
+          state.selection,
+          target.faceIndex,
+          topo.table,
+          modifier,
+          target.startEdgeKey,
+        );
       } else if (target) {
         next = applyPick(state.selection, target, modifier, topo.table.quadMate);
       } else if (!event.shiftKey) {

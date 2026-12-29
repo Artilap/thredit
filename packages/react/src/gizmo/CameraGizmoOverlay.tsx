@@ -1,8 +1,8 @@
 import type { CSSProperties } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { GizmoAxesScene } from './GizmoAxesScene';
-
-export type GizmoCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
+import { useGizmoStore } from './GizmoStoreContext';
+import { nextCornerClockwise, type GizmoCorner } from './gizmoStore';
 
 const CORNER_OFFSET = 12;
 const CORNER_STYLES: Record<GizmoCorner, CSSProperties> = {
@@ -16,7 +16,6 @@ const CORNER_STYLES: Record<GizmoCorner, CSSProperties> = {
 const FIT_FACTOR = 3.5;
 
 interface CameraGizmoOverlayProps {
-  corner?: GizmoCorner;
   /** Размер виджета в пикселях */
   size?: number;
 }
@@ -24,9 +23,17 @@ interface CameraGizmoOverlayProps {
 /**
  * Гизмо навигации камерой: отдельный прозрачный <Canvas> фиксированного
  * размера в углу вьюпорта. События обрабатывает только область виджета,
- * остальная сцена остаётся доступной.
+ * остальная сцена остаётся доступной. Двойной клик перемещает виджет
+ * в следующий угол экрана по часовой стрелке.
  */
-export function CameraGizmoOverlay({ corner = 'top-right', size = 110 }: CameraGizmoOverlayProps) {
+export function CameraGizmoOverlay({ size = 110 }: CameraGizmoOverlayProps) {
+  const corner = useGizmoStore((state) => state.corner);
+  const setCorner = useGizmoStore((state) => state.setCorner);
+
+  const handleDoubleClick = () => {
+    setCorner(nextCornerClockwise(corner));
+  };
+
   return (
     <div
       style={{
@@ -36,6 +43,7 @@ export function CameraGizmoOverlay({ corner = 'top-right', size = 110 }: CameraG
         height: size,
         zIndex: 10,
       }}
+      onDoubleClick={handleDoubleClick}
     >
       <Canvas
         orthographic

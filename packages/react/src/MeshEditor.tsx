@@ -142,14 +142,14 @@ export function MeshEditor({
   const mesh = useMemo(() => resolveInitialGeometry(initialGeometry), [initialGeometry]);
 
   return (
-    <MeshEditorProvider mesh={mesh}>
+    <MeshEditorProvider mesh={mesh} gizmoCorner={gizmoCorner}>
       <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
         <EditorViewport
           theme={theme}
           onGeometryChange={onGeometryChange}
           onSelectionChange={onSelectionChange}
         />
-        {gizmo && <CameraGizmoOverlay corner={gizmoCorner} />}
+        {gizmo && <CameraGizmoOverlay />}
       </div>
     </MeshEditorProvider>
   );

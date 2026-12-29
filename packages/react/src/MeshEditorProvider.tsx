@@ -2,12 +2,14 @@ import { createContext, useContext, useMemo, type ReactNode } from 'react';
 import { useStore } from 'zustand';
 import type { EditableMesh } from '@thredit/core';
 import { createEditorStore, type EditorState, type EditorStore } from './editorStore';
-import { GizmoStoreProvider } from './gizmo';
+import { GizmoStoreProvider, type GizmoCorner } from './gizmo';
 
 const EditorStoreContext = createContext<EditorStore | null>(null);
 
 interface MeshEditorProviderProps {
   mesh: EditableMesh | null;
+  /** Начальный угол вьюпорта для виджета гизмо */
+  gizmoCorner?: GizmoCorner;
   children: ReactNode;
 }
 
@@ -16,11 +18,11 @@ interface MeshEditorProviderProps {
  * вложенным компонентам через контекст — каждый экземпляр <MeshEditor />
  * получает собственное состояние.
  */
-export function MeshEditorProvider({ mesh, children }: MeshEditorProviderProps) {
+export function MeshEditorProvider({ mesh, gizmoCorner, children }: MeshEditorProviderProps) {
   const store = useMemo(() => createEditorStore(mesh), [mesh]);
   return (
     <EditorStoreContext.Provider value={store}>
-      <GizmoStoreProvider>{children}</GizmoStoreProvider>
+      <GizmoStoreProvider initialCorner={gizmoCorner}>{children}</GizmoStoreProvider>
     </EditorStoreContext.Provider>
   );
 }

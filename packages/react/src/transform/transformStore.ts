@@ -19,6 +19,12 @@ export interface TransformState {
   activeOperation: TransformOperation;
   /** true — модальный режим (G/S/R); false — перетаскивание ручки */
   isModal: boolean;
+  /** true — идёт любая операция (модальная или перетаскивание ручки) */
+  isActive: boolean;
+  /** Операция модального режима (для HUD и ручек gizmo), null вне моды */
+  modalOp: TransformOperation | null;
+  /** Дельта перемещения текущей операции (gizmo следует за указателем) */
+  gizmoDelta: [number, number, number] | null;
   /** Ограничение по оси (X/Y/Z в модальном режиме) */
   axisConstraint: AxisConstraint | null;
   /** Ограничение по плоскости (Shift+X/Y/Z в модальном режиме) */
@@ -41,9 +47,14 @@ export interface TransformState {
   /** Старт операции: снимок positions + флаги режима */
   startOperation: (
     initialPositions: Float32Array,
-    options?: { isModal?: boolean; draggedHandle?: string | null },
+    options?: {
+      isModal?: boolean;
+      draggedHandle?: string | null;
+      modalOp?: TransformOperation | null;
+    },
   ) => void;
   setPreview: (positions: Float32Array) => void;
+  setGizmoDelta: (delta: [number, number, number] | null) => void;
   setAxisConstraint: (axis: AxisConstraint | null) => void;
   setPlaneConstraint: (plane: PlaneConstraint | null) => void;
   setNumericInput: (value: string) => void;
@@ -60,6 +71,9 @@ export function createTransformStore(): TransformStore {
   return createStore<TransformState>((set, get) => ({
     activeOperation: 'translate',
     isModal: false,
+    isActive: false,
+    modalOp: null,
+    gizmoDelta: null,
     axisConstraint: null,
     planeConstraint: null,
     numericInput: '',
@@ -77,6 +91,9 @@ export function createTransformStore(): TransformStore {
         initialPositions,
         previewPositions: null,
         isModal: options.isModal ?? false,
+        isActive: true,
+        modalOp: options.modalOp ?? null,
+        gizmoDelta: null,
         draggedHandle: options.draggedHandle ?? null,
         axisConstraint: null,
         planeConstraint: null,
@@ -84,6 +101,8 @@ export function createTransformStore(): TransformStore {
       }),
 
     setPreview: (previewPositions) => set({ previewPositions }),
+
+    setGizmoDelta: (gizmoDelta) => set({ gizmoDelta }),
 
     setAxisConstraint: (axisConstraint) =>
       set({ axisConstraint, planeConstraint: null, numericInput: '' }),
@@ -99,6 +118,9 @@ export function createTransformStore(): TransformStore {
     endOperation: () =>
       set({
         isModal: false,
+        isActive: false,
+        modalOp: null,
+        gizmoDelta: null,
         axisConstraint: null,
         planeConstraint: null,
         numericInput: '',

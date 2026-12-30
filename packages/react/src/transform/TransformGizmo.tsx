@@ -31,13 +31,16 @@ export function TransformGizmo({ meshRef, size = DEFAULT_GIZMO_SIZE_PX }: Transf
   const mesh = useEditorStore((state) => state.mesh);
   const selection = useEditorStore((state) => state.selection);
   const activeOperation = useTransformStore((state) => state.activeOperation);
+  const isModal = useTransformStore((state) => state.isModal);
+  const modalOp = useTransformStore((state) => state.modalOp);
+  const gizmoDelta = useTransformStore((state) => state.gizmoDelta);
   const orientation = useTransformStore((state) => state.orientation);
   const viewport = useThree((state) => state.size);
   const groupRef = useRef<THREE.Group>(null);
 
-  /** Актуальные параметры размера — без пересоздания колбэка useFrame */
-  const metricsRef = useRef({ size, height: viewport.height });
-  metricsRef.current = { size, height: viewport.height };
+  /** Актуальные параметры размера/дельты — без пересоздания колбэка useFrame */
+  const metricsRef = useRef({ size, height: viewport.height, delta: gizmoDelta });
+  metricsRef.current = { size, height: viewport.height, delta: gizmoDelta };
 
   const deps = useMemo(() => {
     if (!mesh) return null;
@@ -66,8 +69,14 @@ export function TransformGizmo({ meshRef, size = DEFAULT_GIZMO_SIZE_PX }: Transf
   useFrame(({ camera }) => {
     const group = groupRef.current;
     if (!group || !pivot) return;
-    const { size: px, height } = metricsRef.current;
+    const { size: px, height, delta } = metricsRef.current;
     if (height <= 0) return;
+    // Во время перемещения gizmo следует за указателем (pivot + delta)
+    group.position.set(
+      pivot.center[0] + (delta?.[0] ?? 0),
+      pivot.center[1] + (delta?.[1] ?? 0),
+      pivot.center[2] + (delta?.[2] ?? 0),
+    );
     let worldUnitsPerPx: number;
     if (camera instanceof THREE.OrthographicCamera) {
       const worldHeight = (camera.top - camera.bottom) / (camera.zoom || 1);
@@ -105,13 +114,15 @@ export function TransformGizmo({ meshRef, size = DEFAULT_GIZMO_SIZE_PX }: Transf
   if (!mesh || !pivot) return null;
 
   const useLocal = orientation === 'local' && pivot.localAxes !== undefined;
+  // В модальном режиме ручки соответствуют операции G/S/R, а не панели
+  const displayOp = isModal ? (modalOp ?? activeOperation) : activeOperation;
 
   return (
     <group ref={groupRef} position={pivot.center} renderOrder={999}>
       <group quaternion={useLocal ? localQuaternion : IDENTITY_QUATERNION}>
-        {activeOperation === 'translate' && <TranslateHandles onGrab={handleGrab} />}
-        {activeOperation === 'scale' && <ScaleHandles onGrab={handleGrab} />}
-        {activeOperation === 'rotate' && <RotateHandles onGrab={handleGrab} />}
+        {displayOp === 'translate' && <TranslateHandles onGrab={handleGrab} />}
+        {displayOp === 'scale' && <ScaleHandles onGrab={handleGrab} />}
+        {displayOp === 'rotate' && <RotateHandles onGrab={handleGrab} />}
       </group>
     </group>
   );

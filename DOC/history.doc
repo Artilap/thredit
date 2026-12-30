@@ -1,5 +1,33 @@
 # История изменений (DOC/history.doc)
 
+## 2026-12-30 — Правки UX трансформации: раскладко-независимые G/S/R, отключение hover, gizmo следует за указателем
+
+**Сделано:**
+- **Клавиатура стала раскладко-независимой** (`useModalTransform.ts`): новый
+  хелпер `eventSymbol()` читает `event.code` ('KeyG' → 'g', 'Digit3' → '3',
+  'Minus' → '-', 'NumpadDecimal' → '.'), поэтому G/S/R, ограничения X/Y/Z и
+  числовой ввод работают на любой раскладке Windows/Mac, включая кириллицу
+  (раньше `event.key` на русской раскладке давал 'п'/'ы'/'к' — реакция на
+  G/S/R отсутствовала). `useSelectionKeyboard.ts`: то же для 'a' ( hack с 'ф'
+  удалён).
+- **Hover-подсветка отключается на время операции**: в transformStore
+  добавлено поле `isActive` (истина с `startOperation` до `endOperation`).
+  `usePicking` не обновляет hover при активной операции и возвращает
+  `hover = null` (все подсветки граней/рёбер/вершин гаснут); клики
+  (`handlePick`) во время операции игнорируются — клик-подтверждение G/S/R
+  не меняет выделение.
+- **Gizmo следует за указателем при перемещении**: в transformStore добавлено
+  `gizmoDelta` (обновляется в `useGizmoDrag` и `useModalTransform` после
+  каждого `applyOp`; для scale/rotate — null, gizmo остаётся в pivot).
+  `TransformGizmo` в useFrame ставит `group.position = pivot + delta`.
+- В transformStore добавлено `modalOp` — операция модального режима; HUD и
+  ручки gizmo теперь показывают именно её во время G/S/R (раньше HUD мог
+  писать «Move» при активной S, если в панели была выбрана другая операция).
+- `startOperation`/`endOperation` сбрасывают `gizmoDelta`, `modalOp`,
+  `isActive`.
+
+**Проверки:** `pnpm type-check` ✅, core-тесты 86/86 ✅, `pnpm build` ✅.
+
 ## 2026-12-30 — Этап 3: модальный G/S/R с ограничениями, числовым вводом и HUD; перетаскивание ручек масштаба/вращения
 
 **Сделано:**

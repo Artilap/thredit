@@ -9,6 +9,7 @@ import {
   clearSelection,
 } from '@thredit/core';
 import { useEditorStoreApi } from '../MeshEditorProvider';
+import { useTransformStore, useTransformStoreApi } from '../transform/TransformStoreContext';
 import { nearestQuadEdgeToCursor } from '../selection/nearestQuadEdge';
 import {
   distanceToSegmentPx,
@@ -59,11 +60,14 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
   const camera = useThree((s) => s.camera);
   const gl = useThree((s) => s.gl);
   const store = useEditorStoreApi();
+  const transformStore = useTransformStoreApi();
   const [hover, setHover] = useState<HoverTarget | null>(null);
   const lastMoveAtRef = useRef(0);
   const downRef = useRef<{ x: number; y: number; button: number } | null>(null);
   const dataRef = useRef(topology);
   dataRef.current = topology;
+  /** Идёт операция трансформации (G/S/R или перетаскивание ручки) */
+  const transforming = useTransformStore((state) => state.isActive);
 
   /**
    * Разрешает элемент под курсором: вершина → ребро → грань.
@@ -142,6 +146,8 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
 
   const handlePick = useCallback(
     (event: PointerEvent) => {
+      // Во время трансформации клики не меняют выделение (подтверждение G/S/R)
+      if (transformStore.getState().isActive) return;
       const topo = dataRef.current;
       if (!topo) return;
       const target = resolveTarget(event.clientX, event.clientY);
@@ -171,6 +177,8 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
   useEffect(() => {
     const dom = gl.domElement;
     const onMove = (event: PointerEvent) => {
+      // Hover-пикинг выключен, пока идёт операция трансформации
+      if (transformStore.getState().isActive) return;
       const now = performance.now();
       if (now - lastMoveAtRef.current < HOVER_THROTTLE_MS) return;
       lastMoveAtRef.current = now;
@@ -198,7 +206,8 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
       dom.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointerup', onUp);
     };
-  }, [gl, resolveTarget, handlePick, store]);
+  }, [gl, resolveTarget, handlePick, store, transformStore]);
 
-  return { hover };
+  // Во время операции подсветка элементов отключается целиком
+  return { hover: transforming ? null : hover };
 }

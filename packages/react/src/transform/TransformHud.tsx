@@ -24,17 +24,19 @@ const HUD_STYLE: React.CSSProperties = {
  */
 export function TransformHud() {
   const isModal = useTransformStore((state) => state.isModal);
+  const modalOp = useTransformStore((state) => state.modalOp);
   const activeOperation = useTransformStore((state) => state.activeOperation);
   const axisConstraint = useTransformStore((state) => state.axisConstraint);
   const planeConstraint = useTransformStore((state) => state.planeConstraint);
   const numericInput = useTransformStore((state) => state.numericInput);
 
   if (!isModal) return null;
+  const operation = modalOp ?? activeOperation;
   const constraint = axisConstraint?.toUpperCase() ?? planeConstraint?.toUpperCase() ?? '';
   const value = numericInput ? `: ${numericInput}` : '';
   return (
     <div style={HUD_STYLE}>
-      {HUD_TEXTS[activeOperation]} {constraint}
+      {HUD_TEXTS[operation]} {constraint}
       {value}
     </div>
   );

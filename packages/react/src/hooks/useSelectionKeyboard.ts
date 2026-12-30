@@ -27,9 +27,9 @@ export function useSelectionKeyboard(topology: MeshTopology | null): void {
         return;
       }
       const state = store.getState();
-      const key = event.key.toLowerCase();
+      const key = event.code.startsWith('Key') ? event.code.slice(3).toLowerCase() : event.key.toLowerCase();
 
-      if (key === 'a' || key === 'ф') {
+      if (key === 'a') {
         event.preventDefault();
         const next = event.altKey
           ? clearSelection(state.selection)

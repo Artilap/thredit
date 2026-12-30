@@ -41,6 +41,26 @@ interface ModalState {
 }
 
 /**
+ * Раскладко-независимый символ клавиши (работает на любой раскладке
+ * Windows/Mac, включая кириллицу): 'KeyG' → 'g', 'Digit3' → '3',
+ * 'Minus' → '-', 'Period' → '.'. Для прочих клавиш — event.key.
+ */
+function eventSymbol(event: KeyboardEvent): string {
+  const code = event.code;
+  if (code.startsWith('Key')) return code.slice(3).toLowerCase();
+  if (code.startsWith('Digit')) return code.slice(5);
+  if (code.startsWith('Numpad')) {
+    const last = code.slice(6);
+    if (/^[0-9]$/.test(last)) return last;
+    if (code === 'NumpadDecimal') return '.';
+    if (code === 'NumpadSubtract') return '-';
+  }
+  if (code === 'Minus') return '-';
+  if (code === 'Period') return '.';
+  return event.key;
+}
+
+/**
  * Модальный режим трансформации (Blender-стиль):
  *  - G / S / R — старт перемещения / масштаба / поворота (снимок positions);
  *  - движение мыши — превью; клик/Enter — подтверждение;
@@ -169,6 +189,8 @@ export function useModalTransform(params: UseModalTransformParams) {
 
     const onKeyDown = (event: KeyboardEvent) => {
       const t = transformStore.getState();
+      // Раскладко-независимый символ: 'KeyG' → 'g', 'Digit3' → '3'
+      const sym = eventSymbol(event);
       if (t.isModal && stateRef.current) {
         // Во время модального режима глотаем системные комбинации (undo и пр.)
         if (event.ctrlKey || event.metaKey) {
@@ -196,22 +218,21 @@ export function useModalTransform(params: UseModalTransformParams) {
           t.backspaceNumeric();
           return;
         }
-        const letter = event.key.toLowerCase();
-        if ((letter === 'x' || letter === 'y' || letter === 'z') && !event.altKey) {
+        if ((sym === 'x' || sym === 'y' || sym === 'z') && !event.altKey) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          setConstraint(letter, event.shiftKey);
+          setConstraint(sym, event.shiftKey);
           return;
         }
-        if (canAppendNumeric(t.numericInput, event.key)) {
+        if (canAppendNumeric(t.numericInput, sym)) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          t.appendNumeric(event.key);
+          t.appendNumeric(sym);
         }
         return;
       }
       // Не модальный режим: G/S/R запускают операцию над выделением
-      const op = KEY_START[event.key.toLowerCase()];
+      const op = KEY_START[sym];
       if (!op || event.ctrlKey || event.metaKey || event.altKey) return;
       const { mesh, selection, weld, table, meshRef, pivot } = paramsRef.current;
       if (!mesh || !weld || !table || !pivot) return;
@@ -223,7 +244,9 @@ export function useModalTransform(params: UseModalTransformParams) {
       const mode = startMode(op, origin, raycaster, camera, paramsRef.current.localAxes ?? null);
       if (!mode) return;
       stateRef.current = { session, op, mode };
-      transformStore.getState().startOperation(session.baseMesh.positions, { isModal: true });
+      transformStore
+        .getState()
+        .startOperation(session.baseMesh.positions, { isModal: true, modalOp: op });
       if (controls) controls.enabled = false;
     };
 
@@ -250,6 +273,8 @@ export function useModalTransform(params: UseModalTransformParams) {
       const op = dragModeOp(state.mode, raycaster, slow);
       if (!op) return;
       state.session.applyOp(op);
+      // Перемещение: gizmo следует за указателем (pivot + delta)
+      transformStore.getState().setGizmoDelta(op.type === 'translate' ? op.delta : null);
     };
 
     // capture: модальный режим перехватывает клавиши до обработчиков выделения

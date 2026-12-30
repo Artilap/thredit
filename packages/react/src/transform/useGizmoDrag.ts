@@ -70,8 +70,10 @@ export function useGizmoDrag(params: UseGizmoDragParams) {
       const op = dragModeOp(drag.mode, raycaster);
       if (!op) return;
       drag.session.applyOp(op);
+      // Перемещение: gizmo следует за указателем (pivot + delta)
+      transformStore.getState().setGizmoDelta(op.type === 'translate' ? op.delta : null);
     },
-    [camera, gl],
+    [camera, gl, transformStore],
   );
 
   const onPointerUp = useCallback(() => {

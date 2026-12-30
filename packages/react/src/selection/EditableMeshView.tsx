@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { buildLogicalPositions, buildVertexWeldMap, extractEdges } from '@thredit/core';
 import { useEditorStore } from '../MeshEditorProvider';
 import { usePicking, type MeshTopology } from '../hooks/usePicking';
+import { useDeleteOperation } from '../hooks/useDeleteOperation';
 import { useSelectionKeyboard } from '../hooks/useSelectionKeyboard';
 import { useUndoKeyboard } from '../hooks/useUndoKeyboard';
 import { FACE_BASE_COLOR } from './colors';
@@ -52,6 +53,7 @@ export function EditableMeshView() {
 
   const { hover } = usePicking({ meshRef, topology });
   useSelectionKeyboard(topology);
+  useDeleteOperation();
   useUndoKeyboard();
 
   if (!mesh || !topology || !geometry) return null;

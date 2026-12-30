@@ -51,7 +51,9 @@ export interface UsePickingResult {
  * Клик — set, Shift+клик — toggle, Alt+клик по ребру — цепочка
  * соприкасающихся рёбер, Alt+клик по грани — кольцо граней (направление —
  * по ближайшему к месту клика граничному ребру квада: сектор или кольцо),
- * клик по фону — снять всё. Raycast — только в обработчиках событий.
+ * клик по фону — снять всё. Грань выделяется целиком квадом, а треугольник
+ * торца (веера крышки цилиндра/конуса) — целиком веером. Raycast — только
+ * в обработчиках событий.
  */
 export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingResult {
   const camera = useThree((s) => s.camera);
@@ -157,7 +159,7 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
           target.startEdgeKey,
         );
       } else if (target) {
-        next = applyPick(state.selection, target, modifier, topo.table.quadMate);
+        next = applyPick(state.selection, target, modifier, topo.table.quadMate, topo.table);
       } else if (!event.shiftKey) {
         next = clearSelection(state.selection);
       }

@@ -1,5 +1,6 @@
 import type { EditMode, SelectionState } from '../mesh';
 import type { EdgeTable } from './edges';
+import { capFaces } from './fanCap';
 import { selectEdgeLoop, selectFaceRing } from './edgeLoop';
 import type { VertexWeldMap } from './weldVertices';
 
@@ -36,22 +37,36 @@ function toggleSet<T>(set: Set<T>, value: T): void {
 }
 
 /**
- * Разворачивает треугольник в квад: возвращает саму грань и её
- * копланарного близнеца (если есть). Выделение грани происходит
- * целиком квадом, а не отдельным треугольником.
+ * Разворачивает грань в выделяемую группу:
+ *  - квад — саму грань и её копланарного близнеца (если есть);
+ *  - иначе весь торец (плоский веер-крышку цилиндра/конуса), если грань
+ *    принадлежит вееру — эмуляция выделения n-gon'а, как в Blender;
+ *  - иначе одиночный треугольник.
+ * Квад и веер взаимоисключающие: клинья веера не спариваются в квады
+ * (см. extractEdges).
  */
-function quadFaces(faceIndex: number, quadMate: Int32Array | null | undefined): number[] {
+function faceGroup(
+  faceIndex: number,
+  quadMate: Int32Array | null | undefined,
+  table: EdgeTable | null | undefined,
+): number[] {
   const mate = quadMate ? quadMate[faceIndex] : -1;
-  return mate >= 0 && mate !== faceIndex ? [faceIndex, mate] : [faceIndex];
+  if (mate >= 0 && mate !== faceIndex) return [faceIndex, mate];
+  if (table) {
+    const cap = capFaces(table, faceIndex);
+    if (cap && cap.length > 1) return cap;
+  }
+  return [faceIndex];
 }
 
 function addTo(
   selection: SelectionState,
   target: PickTarget,
   quadMate: Int32Array | null | undefined,
+  table: EdgeTable | null | undefined,
 ): void {
   if (target.type === 'face') {
-    for (const face of quadFaces(target.faceIndex, quadMate)) {
+    for (const face of faceGroup(target.faceIndex, quadMate, table)) {
       selection.selectedFaces.add(face);
     }
   } else if (target.type === 'edge') {
@@ -65,9 +80,10 @@ function toggleIn(
   selection: SelectionState,
   target: PickTarget,
   quadMate: Int32Array | null | undefined,
+  table: EdgeTable | null | undefined,
 ): void {
   if (target.type === 'face') {
-    const faces = quadFaces(target.faceIndex, quadMate);
+    const faces = faceGroup(target.faceIndex, quadMate, table);
     if (selection.selectedFaces.has(target.faceIndex)) {
       for (const face of faces) selection.selectedFaces.delete(face);
     } else {
@@ -85,23 +101,26 @@ function toggleIn(
  * 'set' — заменить всё выделение элементом (простой клик),
  * 'toggle' — добавить/убрать из текущего (Shift+клик).
  * Поле mode заполняется типом последнего выделенного элемента.
- * Для граней указывается карта квадов (quadMate из EdgeTable) —
- * выделяется/снимается целиком квад из двух треугольников.
+ * Для граней указывается карта квадов (quadMate из EdgeTable) и
+ * опционально сама таблица — грань выделяется/снимается целиком
+ * квадом из двух треугольников, а треугольник торца (веера крышки) —
+ * целиком веером (всеми треугольниками торца).
  */
 export function applyPick(
   prev: SelectionState,
   target: PickTarget,
   modifier: SelectionModifier = 'set',
   quadMate: Int32Array | null = null,
+  table: EdgeTable | null = null,
 ): SelectionState {
   if (modifier === 'set') {
     const next = emptySelection(target.type);
-    addTo(next, target, quadMate);
+    addTo(next, target, quadMate, table);
     return next;
   }
   const next = cloneSelection(prev);
   next.mode = target.type;
-  toggleIn(next, target, quadMate);
+  toggleIn(next, target, quadMate, table);
   return next;
 }
 
@@ -158,7 +177,9 @@ export function applyFaceRingPick(
   startEdgeKey?: string,
 ): SelectionState {
   const ring = selectFaceRing(table, faceIndex, startEdgeKey);
-  if (ring.size === 0) return applyPick(prev, { type: 'face', faceIndex }, modifier);
+  if (ring.size === 0) {
+    return applyPick(prev, { type: 'face', faceIndex }, modifier, table.quadMate, table);
+  }
 
   if (modifier === 'set') {
     return {

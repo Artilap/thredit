@@ -63,6 +63,7 @@ export function EditableMeshView() {
         geometry={geometry}
         faceCount={faceCount}
         quadMate={topology.table.quadMate}
+        table={topology.table}
         hover={hover}
       />
       <WireframeOverlay

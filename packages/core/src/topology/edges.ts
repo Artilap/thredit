@@ -1,5 +1,10 @@
 import type { EditableMesh } from '../mesh';
 import { buildVertexWeldMap, type VertexWeldMap } from './weldVertices';
+import {
+  createFanCenterDetector,
+  faceNormal,
+  normalsCoplanar,
+} from './fanCap';
 
 /** Ключ ребра по двум логическим вершинам, отсортированным по возрастанию */
 export function edgeKey(a: number, b: number): string {
@@ -45,28 +50,6 @@ export interface EdgeTable {
   quadMate: Int32Array;
   /** Исходные координаты копий вершин (3 float на копию) — для геометрических проверок обхода */
   positions: Float32Array;
-}
-
-/** Порог копланарности нормалей двух треугольников одного квада */
-const COPLANAR_EPSILON = 1e-5;
-
-function faceNormal(positions: Float32Array, faceIndex: number): [number, number, number] {
-  const o = faceIndex * 3;
-  const ux = positions[(o + 1) * 3] - positions[o * 3];
-  const uy = positions[(o + 1) * 3 + 1] - positions[o * 3 + 1];
-  const uz = positions[(o + 1) * 3 + 2] - positions[o * 3 + 2];
-  const vx = positions[(o + 2) * 3] - positions[o * 3];
-  const vy = positions[(o + 2) * 3 + 1] - positions[o * 3 + 1];
-  const vz = positions[(o + 2) * 3 + 2] - positions[o * 3 + 2];
-  return [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
-}
-
-function normalsCoplanar(a: [number, number, number], b: [number, number, number]): boolean {
-  const la = Math.hypot(a[0], a[1], a[2]);
-  const lb = Math.hypot(b[0], b[1], b[2]);
-  if (la === 0 || lb === 0) return false;
-  const dot = (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / (la * lb);
-  return dot > 1 - COPLANAR_EPSILON;
 }
 
 /**
@@ -145,79 +128,17 @@ export function extractEdges(
   const WEDGE_COS = Math.cos((150 * Math.PI) / 180);
   const P = mesh.positions;
   /**
-   * Центр «веера» (fan center) — центр триангуляции n-угольной плоской
-   * крышки. Локально он не отличим от внутренней вершины триангулированной
-   * сетки квадов (те же валентность и копланарность), поэтому используется
-   * признак «мостикового цикла»: соседи центра соединены по кругу рёбрами
-   * (ободом крышки) — см. условие мостика ниже. У внутренней вершины сетки
-   * квадов цикл не замыкается из-за диагоналей соседних квадов.
-   *
+   * Детектор центра «веера» (fan center) — центра триангуляции n-угольной
+   * плоской крышки. Алгоритм (копланарность + «мостиковый цикл» соседей)
+   * вынесен в fanCap.ts и переиспользуется расширением выделения торца.
    * Рёбра-спицы центра веера никогда не спариваются в квады.
    */
-  const fanCenters = new Map<number, boolean>();
-  const isFanCenter = (vertex: number): boolean => {
-    const cached = fanCenters.get(vertex);
-    if (cached !== undefined) return cached;
-    const keys = vertexEdges.get(vertex) ?? [];
-    let result = false;
-    const degree = keys.length;
-    if (degree >= 3) {
-      const incident = new Set<number>();
-      for (const key of keys) {
-        const edge = edges.get(key);
-        if (!edge) continue;
-        for (const ref of edge.faces) incident.add(ref.faceIndex);
-      }
-      // Все грани содержат центр (иначе часть рёбер — не спицы)
-      if (incident.size === degree) {
-        const first = faceNormal(mesh.positions, [...incident][0]);
-        let coplanar = true;
-        for (const face of incident) {
-          if (!normalsCoplanar(first, faceNormal(mesh.positions, face))) {
-            coplanar = false;
-            break;
-          }
-        }
-        if (coplanar) {
-          // Мостиковый цикл: соседи центра соединены по кругу рёбрами
-          // (ободом крышки), у каждого соседа ровно 2 таких ребра. Ребро
-          // между соседями считается «мостиком», если каждая его грань
-          // либо содержит центр, либо лежит в другой плоскости (боковая
-          // стенка). У внутренней вершины плоской сетки квадов соседи
-          // связаны диагоналями соседних квадов — копланарными гранями,
-          // не содержащими центр, — и цикл не замыкается.
-          const neighbors = new Set<number>();
-          for (const key of keys) {
-            const edge = edges.get(key);
-            if (!edge) continue;
-            if (edge.a !== vertex) neighbors.add(edge.a);
-            if (edge.b !== vertex) neighbors.add(edge.b);
-          }
-          result = true;
-          for (const x of neighbors) {
-            let bridges = 0;
-            for (const ek of vertexEdges.get(x) ?? []) {
-              const e = edges.get(ek);
-              if (!e) continue;
-              const other = e.a === x ? e.b : e.a;
-              if (other === vertex || !neighbors.has(other)) continue;
-              const isBridge = e.faces.every((ref) => {
-                if (faceVertices[ref.faceIndex].includes(vertex)) return true;
-                return !normalsCoplanar(first, faceNormal(mesh.positions, ref.faceIndex));
-              });
-              if (isBridge) bridges++;
-            }
-            if (bridges !== 2) {
-              result = false;
-              break;
-            }
-          }
-        }
-      }
-    }
-    fanCenters.set(vertex, result);
-    return result;
-  };
+  const isFanCenter = createFanCenterDetector({
+    edges,
+    vertexEdges,
+    faceVertices,
+    positions: mesh.positions,
+  });
   /**
    * Является ли общее ребро граней f и g спицей веера, а не диагональю
    * квада: один из его концов — центр веера (см. `isFanCenter`), либо у

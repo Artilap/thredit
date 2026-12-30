@@ -3,6 +3,7 @@ import { useStore } from 'zustand';
 import type { EditableMesh } from '@thredit/core';
 import { createEditorStore, type EditorState, type EditorStore } from './editorStore';
 import { GizmoStoreProvider, type GizmoCorner } from './gizmo';
+import { TransformStoreProvider } from './transform';
 
 const EditorStoreContext = createContext<EditorStore | null>(null);
 
@@ -22,7 +23,9 @@ export function MeshEditorProvider({ mesh, gizmoCorner, children }: MeshEditorPr
   const store = useMemo(() => createEditorStore(mesh), [mesh]);
   return (
     <EditorStoreContext.Provider value={store}>
-      <GizmoStoreProvider initialCorner={gizmoCorner}>{children}</GizmoStoreProvider>
+      <GizmoStoreProvider initialCorner={gizmoCorner}>
+        <TransformStoreProvider>{children}</TransformStoreProvider>
+      </GizmoStoreProvider>
     </EditorStoreContext.Provider>
   );
 }

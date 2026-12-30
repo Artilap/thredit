@@ -4,11 +4,13 @@ import { buildLogicalPositions, buildVertexWeldMap, extractEdges } from '@thredi
 import { useEditorStore } from '../MeshEditorProvider';
 import { usePicking, type MeshTopology } from '../hooks/usePicking';
 import { useSelectionKeyboard } from '../hooks/useSelectionKeyboard';
+import { useUndoKeyboard } from '../hooks/useUndoKeyboard';
 import { FACE_BASE_COLOR } from './colors';
 import { FaceHighlight } from './FaceHighlight';
 import { HighlightedEdges } from './HighlightedEdges';
 import { VertexPointsOverlay } from './VertexPointsOverlay';
 import { WireframeOverlay } from './WireframeOverlay';
+import { TransformGizmo } from '../transform';
 
 /**
  * Рендер редактируемого меша с системой выделения этапа 2:
@@ -50,6 +52,7 @@ export function EditableMeshView() {
 
   const { hover } = usePicking({ meshRef, topology });
   useSelectionKeyboard(topology);
+  useUndoKeyboard();
 
   if (!mesh || !topology || !geometry) return null;
   const faceCount = mesh.positions.length / 9;
@@ -81,6 +84,7 @@ export function EditableMeshView() {
         logicalCount={topology.weld.logicalCount}
         hover={hover}
       />
+      <TransformGizmo meshRef={meshRef} />
     </>
   );
 }

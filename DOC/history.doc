@@ -1,5 +1,48 @@
 # История изменений (DOC/history.doc)
 
+## 2026-12-30 — Этап 3: модальный G/S/R с ограничениями, числовым вводом и HUD; перетаскивание ручек масштаба/вращения
+
+**Сделано:**
+- `@thredit/core` (`src/transform/scale.ts`): новая чистая функция
+  `scaleMeshBasis(mesh, { pivot, axes?, scale, affectedVertices, weld? })` —
+  масштаб в произвольном ортонормированном базисе (M = B·S·B⁻¹), нужен для
+  локальной ориентации gizmo. Тесты: совпадение со `scaleMesh` без `axes`
+  и масштаб вдоль диагональной оси (10 тестов в transformScaleRotate).
+- `@thredit/react` (`src/transform/transformSession.ts`): сессия обобщена на
+  все операции — `TransformOp` (translate / scale / scaleBasis / rotate),
+  `applyOp()`, pivot вычисляется на старте операции через `computePivot`;
+  `commit()` пересчитывает финальные positions от baseMesh. Превью по-прежнему
+  мутует только position-атрибут (needsUpdate), отмена — из снимка.
+- `@thredit/react` (новый `src/transform/dragModes.ts`): чистые хелперы —
+  типы `GrabTarget` (оси/плоскости/экран/scaleAxis/scaleUniform/rotateAxis/
+  rotateView), `DragMode`, конструкторы режимов (`axisMode`, `planeMode`,
+  `screenPlaneMode`, `scaleAxisMode`, `scaleUniformMode`, `rotateMode`),
+  вычисление угла в плоскости кольца (`planeAngle`) и `dragModeOp()` —
+  операция по лучу указателя с режимом точности Shift (×0.1).
+- `@thredit/react` (`useGizmoDrag.ts`): хук переведён на `dragModeOp`;
+  захват ручек всех трёх операций (стрелки, квадраты, центральный куб,
+  кубы масштаба, кольца поворота, внешнее кольцо взгляда). Коммит по pointer up.
+- `@thredit/react` (новый `src/transform/modalModes.ts` + переписанный
+  `useModalTransform.ts`, 265 строк): модальные G/S/R — старт от текущего
+  указателя, превью в реальном времени, клик/Enter — подтверждение,
+  Esc/ПКМ — отмена, повторное X/Y/Z снимает ограничение. Ограничения:
+  X/Y/Z — ось, Shift+X/Y/Z — плоскость (перемещение), Shift без оси —
+  точное движение. Числовой ввод: 0-9/./- накапливается (валидация),
+  Backspace — стирание, Enter — точное значение (Move — по оси, по умолчанию
+  X; Scale — множитель; Rotate — градусы; без оси — вокруг оси взгляда).
+- `@thredit/react` (новые `ScaleHandles.tsx`, `RotateHandles.tsx`):
+  ручки масштаба (вал+куб на конце, центральный куб — равномерный масштаб)
+  и кольца поворота (X/Y/Z + внешнее кольцо оси взгляда), геометрии/материалы
+  мемоизированы на уровне модуля, рендер поверх сцены (depthTest: false).
+- `@thredit/react` (новые `TransformHud.tsx`, `hudTexts.ts`, подключён в
+  `MeshEditor.tsx`): HUD модального режима над вьюпортом — операция,
+  ограничение и накопленное число (например, «Move X: 2.5»).
+- `useGizmoDrag`/`useModalTransform` сокращены до хуков; чистая логика —
+  в `dragModes.ts`/`modalModes.ts` (лимит 300 строк соблюдён).
+
+**Проверки:** `pnpm type-check` ✅, core-тесты 86/86 ✅, `pnpm build` ✅.
+Визуальная проверка `pnpm dev` — следующий шаг.
+
 ## 2026-12-30 — Клик по торцу цилиндра/конуса выделяет весь веер (n-gon cap, как в Blender)
 
 **Проблема:** торец цилиндра/конуса — веер из N треугольников вокруг центра

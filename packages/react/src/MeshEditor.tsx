@@ -16,6 +16,7 @@ import { MeshEditorProvider, useEditorStore } from './MeshEditorProvider';
 import { BlenderOrbitControls } from './BlenderOrbitControls';
 import { CameraCommandExecutor, CameraGizmoOverlay, useGizmoStore, type GizmoCorner } from './gizmo';
 import { EditableMeshView } from './selection/EditableMeshView';
+import { TransformHud } from './transform/TransformHud';
 
 export type ThemeName = 'dark' | 'light';
 
@@ -128,6 +129,7 @@ export function MeshEditor({
           onSelectionChange={onSelectionChange}
         />
         {gizmo && <CameraGizmoOverlay />}
+        <TransformHud />
       </div>
     </MeshEditorProvider>
   );

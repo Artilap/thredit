@@ -1,6 +1,8 @@
 import { useCallback } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
+import { GIZMO_HOVER_MATERIAL, GIZMO_HOVER_SOFT_MATERIAL, handleMaterial } from './handleMaterials';
+import { useHandleHighlight, useHandleHover } from './useHandleHighlight';
 import type { GrabTarget, GizmoGrabHandler, GizmoAxis, GizmoPlane } from './useGizmoDrag';
 
 /** Цвета осей gizmo (конвенция Blender: X красная, Y зелёная, Z синяя) */
@@ -20,8 +22,7 @@ export const PLANE_COLORS: Record<GizmoPlane, string> = {
 /** Цвет центрального куба (свободное перемещение) */
 export const CENTER_COLOR = '#dddddd';
 
-/** Подсветка ручки при наведении/перетаскивании */
-export const HOVER_COLOR = '#ffaa00';
+/** Цвет подсветки ручек — GIZMO_HOVER_COLOR в handleMaterials.ts */
 
 /** Длины ручек в единицах gizmo (1.0 = полный размер в px) */
 export const SHAFT_LENGTH = 0.75;
@@ -39,10 +40,11 @@ function makeTipGeometry(): THREE.ConeGeometry {
   return geometry;
 }
 
-/** Невидимая обёртка-хот-зона вокруг видимой ручки (лёгкий захват) */
+/** Невидимая обёртка-хот-зона вокруг видимой ручки (лёгкий захват).
+ * Диаметр 0.38 ед. gizmo ≈ 44–46px при гизмо 120px — требование ТЗ для касаний */
 function makeHotZoneGeometry(): THREE.CylinderGeometry {
   const length = SHAFT_LENGTH + TIP_LENGTH;
-  const geometry = new THREE.CylinderGeometry(0.1, 0.1, length, 8);
+  const geometry = new THREE.CylinderGeometry(0.19, 0.19, length, 8);
   geometry.translate(0, length / 2, 0);
   return geometry;
 }
@@ -52,9 +54,9 @@ const SHAFT_GEOMETRY = makeShaftGeometry();
 const TIP_GEOMETRY = makeTipGeometry();
 const HOT_ZONE_GEOMETRY = makeHotZoneGeometry();
 const PLANE_GEOMETRY = new THREE.PlaneGeometry(0.16, 0.16);
-const PLANE_HOT_GEOMETRY = new THREE.PlaneGeometry(0.24, 0.24);
+const PLANE_HOT_GEOMETRY = new THREE.PlaneGeometry(0.37, 0.37); // ≥44px при 120px
 const CENTER_GEOMETRY = new THREE.BoxGeometry(0.1, 0.1, 0.1);
-const CENTER_HOT_GEOMETRY = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+const CENTER_HOT_GEOMETRY = new THREE.BoxGeometry(0.37, 0.37, 0.37); // ≥44px при 120px
 
 const AXIS_MATERIALS: Record<GizmoAxis, THREE.MeshBasicMaterial> = {
   x: new THREE.MeshBasicMaterial({ color: AXIS_COLORS.x, depthTest: false, transparent: true }),
@@ -126,6 +128,10 @@ export interface AxisHandleProps {
  * Геометрия выровнена вдоль +Y и повёрнута на мировую ось.
  */
 export function AxisArrow({ axis, onGrab }: AxisHandleProps) {
+  const handleId = `translate:${axis}`;
+  const highlighted = useHandleHighlight(handleId);
+  const hover = useHandleHover(handleId);
+  const material = handleMaterial(AXIS_MATERIALS[axis], GIZMO_HOVER_MATERIAL, highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -136,14 +142,16 @@ export function AxisArrow({ axis, onGrab }: AxisHandleProps) {
 
   return (
     <group rotation={AXIS_ROTATIONS[axis]}>
-      <mesh geometry={SHAFT_GEOMETRY} material={AXIS_MATERIALS[axis]} renderOrder={999} />
-      <mesh geometry={TIP_GEOMETRY} material={AXIS_MATERIALS[axis]} renderOrder={999} />
-      {/* Хот-зона: прозрачная геометрия, ловит pointer-события */}
+      <mesh geometry={SHAFT_GEOMETRY} material={material} renderOrder={999} />
+      <mesh geometry={TIP_GEOMETRY} material={material} renderOrder={999} />
+      {/* Хот-зона: прозрачная геометрия, ловит pointer-события и подсветку */}
       <mesh
         geometry={HOT_ZONE_GEOMETRY}
         material={HOT_ZONE_MATERIAL}
         renderOrder={998}
         onPointerDown={handlePointerDown}
+        onPointerOver={hover.onPointerOver}
+        onPointerOut={hover.onPointerOut}
       />
     </group>
   );
@@ -151,6 +159,10 @@ export function AxisArrow({ axis, onGrab }: AxisHandleProps) {
 
 /** Квадрат перемещения в плоскости (между парой стрелок) */
 export function PlaneHandle({ plane, onGrab }: { plane: GizmoPlane; onGrab: GizmoGrabHandler }) {
+  const handleId = `translate:${plane}`;
+  const highlighted = useHandleHighlight(handleId);
+  const hover = useHandleHover(handleId);
+  const material = handleMaterial(PLANE_MATERIALS[plane], GIZMO_HOVER_SOFT_MATERIAL, highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -161,12 +173,14 @@ export function PlaneHandle({ plane, onGrab }: { plane: GizmoPlane; onGrab: Gizm
   const { position, rotation } = PLANE_HANDLE_CONFIG[plane];
   return (
     <group position={position} rotation={rotation}>
-      <mesh geometry={PLANE_GEOMETRY} material={PLANE_MATERIALS[plane]} renderOrder={999} />
+      <mesh geometry={PLANE_GEOMETRY} material={material} renderOrder={999} />
       <mesh
         geometry={PLANE_HOT_GEOMETRY}
         material={HOT_ZONE_MATERIAL}
         renderOrder={998}
         onPointerDown={handlePointerDown}
+        onPointerOver={hover.onPointerOver}
+        onPointerOut={hover.onPointerOut}
       />
     </group>
   );
@@ -174,6 +188,9 @@ export function PlaneHandle({ plane, onGrab }: { plane: GizmoPlane; onGrab: Gizm
 
 /** Центральный куб — свободное перемещение в плоскости экрана */
 export function CenterHandle({ onGrab }: { onGrab: GizmoGrabHandler }) {
+  const highlighted = useHandleHighlight('translate:center');
+  const hover = useHandleHover('translate:center');
+  const material = handleMaterial(CENTER_MATERIAL, GIZMO_HOVER_MATERIAL, highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -183,12 +200,14 @@ export function CenterHandle({ onGrab }: { onGrab: GizmoGrabHandler }) {
   );
   return (
     <>
-      <mesh geometry={CENTER_GEOMETRY} material={CENTER_MATERIAL} renderOrder={999} />
+      <mesh geometry={CENTER_GEOMETRY} material={material} renderOrder={999} />
       <mesh
         geometry={CENTER_HOT_GEOMETRY}
         material={HOT_ZONE_MATERIAL}
         renderOrder={998}
         onPointerDown={handlePointerDown}
+        onPointerOver={hover.onPointerOver}
+        onPointerOut={hover.onPointerOut}
       />
     </>
   );

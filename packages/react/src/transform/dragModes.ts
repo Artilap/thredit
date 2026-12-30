@@ -190,7 +190,8 @@ export function rotateMode(
 
 const AXIS_INDEX: Record<GizmoAxis, 0 | 1 | 2> = { x: 0, y: 1, z: 2 };
 
-const IDENTITY_BASIS = {
+/** Базис по умолчанию (мировые оси) для scaleBasis-операций */
+export const IDENTITY_BASIS = {
   x: [1, 0, 0] as [number, number, number],
   y: [0, 1, 0] as [number, number, number],
   z: [0, 0, 1] as [number, number, number],
@@ -250,4 +251,27 @@ export function dragModeOp(
 /** Индекс оси базиса для scale-операции по имени оси */
 export function axisIndex(axis: GizmoAxis): 0 | 1 | 2 {
   return AXIS_INDEX[axis];
+}
+
+/**
+ * Идентификатор ручки для подсветки (hoveredHandle/draggedHandle).
+ * Формат должен совпадать с id в TranslateHandles/ScaleHandles/RotateHandles.
+ */
+export function grabTargetId(target: GrabTarget): string {
+  switch (target.kind) {
+    case 'axis':
+      return `translate:${target.axis}`;
+    case 'plane':
+      return `translate:${target.plane}`;
+    case 'screen':
+      return 'translate:center';
+    case 'scaleAxis':
+      return `scale:${target.axis}`;
+    case 'scaleUniform':
+      return 'scale:center';
+    case 'rotateAxis':
+      return `rotate:${target.axis}`;
+    case 'rotateView':
+      return 'rotate:view';
+  }
 }

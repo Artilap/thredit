@@ -5,6 +5,7 @@ import {
   axisDir,
   axisIndex,
   axisMode,
+  IDENTITY_BASIS,
   planeMode,
   planeNormal,
   rotateMode,
@@ -14,13 +15,6 @@ import {
   type DragMode,
   type LocalAxes,
 } from './dragModes';
-
-/** Базис по умолчанию (мировые оси) для scaleBasis-операций */
-export const IDENTITY_BASIS = {
-  x: [1, 0, 0] as [number, number, number],
-  y: [0, 1, 0] as [number, number, number],
-  z: [0, 0, 1] as [number, number, number],
-};
 
 /** Shift+X ограничивает перемещение плоскостью YZ и т.п. */
 export const SHIFT_PLANES: Record<string, 'yz' | 'xz' | 'xy'> = { x: 'yz', y: 'xz', z: 'xy' };

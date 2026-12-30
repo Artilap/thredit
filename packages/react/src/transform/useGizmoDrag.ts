@@ -7,8 +7,10 @@ import { useTransformStoreApi } from './TransformStoreContext';
 import { TransformSession } from './transformSession';
 import {
   axisDir,
+  axisIndex,
   axisMode,
   dragModeOp,
+  grabTargetId,
   planeMode,
   planeNormal,
   pointerRaycaster,
@@ -42,8 +44,6 @@ interface DragState {
   session: TransformSession;
   mode: DragMode;
 }
-
-const AXIS_ORDINAL = { x: 0, y: 1, z: 2 } as const;
 
 /**
  * Перетаскивание ручек gizmo: захват (pointer down), превью трансформации
@@ -101,9 +101,9 @@ export function useGizmoDrag(params: UseGizmoDragParams) {
       const session = new TransformSession({ meshRef, mesh, selection, weld, table });
       if (session.isEmpty) return;
       dragRef.current = { session, mode };
-      transformStore
-        .getState()
-        .startOperation(session.baseMesh.positions, { draggedHandle: JSON.stringify(target) });
+      transformStore.getState().startOperation(session.baseMesh.positions, {
+        draggedHandle: grabTargetId(target),
+      });
       if (controls) controls.enabled = false;
       window.addEventListener('pointermove', onPointerMove);
       window.addEventListener('pointerup', onPointerUp);
@@ -133,7 +133,7 @@ function grabMode(
       return scaleAxisMode(
         origin,
         axisDir(target.axis, localAxes),
-        AXIS_ORDINAL[target.axis],
+        axisIndex(target.axis),
         raycaster,
         localAxes ?? undefined,
       );

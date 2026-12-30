@@ -2,6 +2,8 @@ import { useCallback } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { AXIS_COLORS, AXIS_ROTATIONS } from './TranslateHandles';
+import { GIZMO_HOVER_MATERIAL, handleMaterial } from './handleMaterials';
+import { useHandleHighlight, useHandleHover } from './useHandleHighlight';
 import type { GizmoAxis, GizmoGrabHandler } from './useGizmoDrag';
 
 /** Длина вала ручки масштаба (в единицах gizmo, 1.0 = полный размер в px) */
@@ -18,8 +20,9 @@ function makeScaleKnobGeometry(): THREE.BoxGeometry {
 }
 
 function makeScaleHotGeometry(): THREE.CylinderGeometry {
+  // Диаметр 0.38 ед. gizmo ≈ 44–46px при гизмо 120px — хот-зона для касаний
   const length = SCALE_SHAFT_LENGTH + 0.1;
-  const geometry = new THREE.CylinderGeometry(0.12, 0.12, length, 8);
+  const geometry = new THREE.CylinderGeometry(0.19, 0.19, length, 8);
   geometry.translate(0, length / 2, 0);
   return geometry;
 }
@@ -28,7 +31,7 @@ const SCALE_SHAFT_GEOMETRY = makeScaleShaftGeometry();
 const SCALE_KNOB_GEOMETRY = makeScaleKnobGeometry();
 const SCALE_HOT_GEOMETRY = makeScaleHotGeometry();
 const SCALE_CENTER_GEOMETRY = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-const SCALE_CENTER_HOT_GEOMETRY = new THREE.BoxGeometry(0.22, 0.22, 0.22);
+const SCALE_CENTER_HOT_GEOMETRY = new THREE.BoxGeometry(0.37, 0.37, 0.37); // ≥44px при 120px
 
 const SCALE_SHAFT_MATERIALS: Record<GizmoAxis, THREE.MeshBasicMaterial> = {
   x: new THREE.MeshBasicMaterial({ color: AXIS_COLORS.x, depthTest: false, transparent: true }),
@@ -50,6 +53,10 @@ const HOT_ZONE_MATERIAL = new THREE.MeshBasicMaterial({
 
 /** Ручка масштаба вдоль оси: вал + куб на конце + невидимая хот-зона */
 function ScaleAxisHandle({ axis, onGrab }: { axis: GizmoAxis; onGrab: GizmoGrabHandler }) {
+  const handleId = `scale:${axis}`;
+  const highlighted = useHandleHighlight(handleId);
+  const hover = useHandleHover(handleId);
+  const material = handleMaterial(SCALE_SHAFT_MATERIALS[axis], GIZMO_HOVER_MATERIAL, highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -59,10 +66,10 @@ function ScaleAxisHandle({ axis, onGrab }: { axis: GizmoAxis; onGrab: GizmoGrabH
   );
   return (
     <group rotation={AXIS_ROTATIONS[axis]}>
-      <mesh geometry={SCALE_SHAFT_GEOMETRY} material={SCALE_SHAFT_MATERIALS[axis]} renderOrder={999} />
+      <mesh geometry={SCALE_SHAFT_GEOMETRY} material={material} renderOrder={999} />
       <mesh
         geometry={SCALE_KNOB_GEOMETRY}
-        material={SCALE_SHAFT_MATERIALS[axis]}
+        material={material}
         position={[0, SCALE_SHAFT_LENGTH, 0]}
         renderOrder={999}
       />
@@ -71,6 +78,8 @@ function ScaleAxisHandle({ axis, onGrab }: { axis: GizmoAxis; onGrab: GizmoGrabH
         material={HOT_ZONE_MATERIAL}
         renderOrder={998}
         onPointerDown={handlePointerDown}
+        onPointerOver={hover.onPointerOver}
+        onPointerOut={hover.onPointerOut}
       />
     </group>
   );
@@ -78,6 +87,9 @@ function ScaleAxisHandle({ axis, onGrab }: { axis: GizmoAxis; onGrab: GizmoGrabH
 
 /** Центральный куб — равномерный масштаб относительно pivot */
 function ScaleCenterHandle({ onGrab }: { onGrab: GizmoGrabHandler }) {
+  const highlighted = useHandleHighlight('scale:center');
+  const hover = useHandleHover('scale:center');
+  const material = handleMaterial(SCALE_CENTER_MATERIAL, GIZMO_HOVER_MATERIAL, highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -87,12 +99,14 @@ function ScaleCenterHandle({ onGrab }: { onGrab: GizmoGrabHandler }) {
   );
   return (
     <>
-      <mesh geometry={SCALE_CENTER_GEOMETRY} material={SCALE_CENTER_MATERIAL} renderOrder={999} />
+      <mesh geometry={SCALE_CENTER_GEOMETRY} material={material} renderOrder={999} />
       <mesh
         geometry={SCALE_CENTER_HOT_GEOMETRY}
         material={HOT_ZONE_MATERIAL}
         renderOrder={998}
         onPointerDown={handlePointerDown}
+        onPointerOver={hover.onPointerOver}
+        onPointerOut={hover.onPointerOut}
       />
     </>
   );

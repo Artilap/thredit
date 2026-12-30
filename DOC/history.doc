@@ -1,5 +1,35 @@
 # История изменений (DOC/history.doc)
 
+# История изменений (DOC/history.doc)
+
+## 2026-12-30 — Этап 3 завершён: панель трансформации, ориентация Local, подсветка ручек, хот-зоны
+
+**Сделано:**
+- **Панель инструментов трансформации** (`TransformToolbar.tsx`, тексты в
+  `toolbarTexts.ts`): HTML-оверлей слева сверху — кнопки Move/Scale/Rotate
+  (`setActiveOperation`) и Global/Local (`setOrientation`). Во время операции
+  кнопки неактивны (disabled); клавиши показаны в подписях (G/S/R, `,`).
+- **Ориентация Local**: клавиша `,` (event.code `Comma`, раскладко-независимо,
+  `eventSymbol` дополнен) переключает Global ↔ Local вне операции. Локальные
+  оси уже приходят из `computePivot` (грань → нормаль, ребро → направление),
+  для выделения только вершин Local = Global.
+- **Подсветка ручек gizmo** (`handleMaterials.ts`, `useHandleHighlight.ts`):
+  наведение на хот-зону пишет `hoveredHandle` в transformStore
+  (`useHandleHover`), подсвеченная ручка — цвет #ffaa00; при перетаскивании
+  подсветка удерживается — `draggedHandle` теперь пишется в едином формате
+  через `grabTargetId` (dragModes) вместо JSON.stringify. `startOperation`/
+  `endOperation` сбрасывают `hoveredHandle`.
+- **Хот-зоны ≥44px для касаний**: невидимые зоны увеличены — стрелки
+  (r 0.19 ≈ 46px при гизмо 120px), плоскостные квадраты и центральные кубы
+  0.37 ед., кольца поворота tube 0.19.
+- **Уборка**: удалены неиспользуемые `previewPositions`/`setPreview` из
+  transformStore; `IDENTITY_BASIS` теперь один экспорт в dragModes
+  (modalModes импортирует); `AXIS_ORDINAL` в useGizmoDrag заменён на
+  `axisIndex`.
+
+**Проверки:** `pnpm type-check` ✅, core-тесты 86/86 ✅, `pnpm build` ✅.
+
+
 ## 2026-12-30 — Правки UX трансформации: раскладко-независимые G/S/R, отключение hover, gizmo следует за указателем
 
 **Сделано:**

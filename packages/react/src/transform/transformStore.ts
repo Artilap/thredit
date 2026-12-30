@@ -9,10 +9,10 @@ export type TransformOrientation = 'global' | 'local';
 /**
  * Состояние gizmo трансформации (этап 3).
  *
- * Превью геометрии хранится как Float32Array (3 float на копию вершины):
- * во время операции оно записывается в position-атрибут меша с
- * needsUpdate, при отмене восстанавливается из initialPositions,
- * при подтверждении коммитится в editorStore как новый EditableMesh.
+ * Превью операции применяется напрямую к position-атрибуту меша
+ * (needsUpdate) из снимка initialPositions; при отмене восстанавливается
+ * из снимка, при подтверждении коммитится в editorStore как новый
+ * иммутабельный EditableMesh.
  */
 export interface TransformState {
   /** Операция постоянно отображаемого gizmo (переключается UI-панелью) */
@@ -33,8 +33,6 @@ export interface TransformState {
   numericInput: string;
   /** Ориентация осей gizmo */
   orientation: TransformOrientation;
-  /** Позиции превью (3 float на копию вершины) или null вне операции */
-  previewPositions: Float32Array | null;
   /** Снимок positions на старте операции (откат и база коммита) */
   initialPositions: Float32Array | null;
   /** Захваченная при перетаскивании ручка (id) */
@@ -53,7 +51,6 @@ export interface TransformState {
       modalOp?: TransformOperation | null;
     },
   ) => void;
-  setPreview: (positions: Float32Array) => void;
   setGizmoDelta: (delta: [number, number, number] | null) => void;
   setAxisConstraint: (axis: AxisConstraint | null) => void;
   setPlaneConstraint: (plane: PlaneConstraint | null) => void;
@@ -89,18 +86,16 @@ export function createTransformStore(): TransformStore {
     startOperation: (initialPositions, options = {}) =>
       set({
         initialPositions,
-        previewPositions: null,
         isModal: options.isModal ?? false,
         isActive: true,
         modalOp: options.modalOp ?? null,
         gizmoDelta: null,
         draggedHandle: options.draggedHandle ?? null,
+        hoveredHandle: null,
         axisConstraint: null,
         planeConstraint: null,
         numericInput: '',
       }),
-
-    setPreview: (previewPositions) => set({ previewPositions }),
 
     setGizmoDelta: (gizmoDelta) => set({ gizmoDelta }),
 
@@ -124,9 +119,9 @@ export function createTransformStore(): TransformStore {
         axisConstraint: null,
         planeConstraint: null,
         numericInput: '',
-        previewPositions: null,
         initialPositions: null,
         draggedHandle: null,
+        hoveredHandle: null,
       }),
   }));
 }

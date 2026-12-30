@@ -57,6 +57,7 @@ function eventSymbol(event: KeyboardEvent): string {
   }
   if (code === 'Minus') return '-';
   if (code === 'Period') return '.';
+  if (code === 'Comma') return ',';
   return event.key;
 }
 
@@ -70,7 +71,8 @@ function eventSymbol(event: KeyboardEvent): string {
  *  - Shift (без оси) — точное (медленное) движение ×0.1;
  *  - цифры/./- — числовой ввод; Backspace — стирание; Enter — применение
  *    точного значения (перемещение: по оси, по умолчанию X; масштаб:
- *    множитель; поворот: угол в градусах).
+ *    множитель; поворот: угол в градусах);
+ *  - ',' вне операции — переключение ориентации осей Global ↔ Local.
  * Перехват клавиш — на фазе capture: Esc/системные комбинации не доходят
  * до обработчиков выделения и undo.
  */
@@ -231,7 +233,14 @@ export function useModalTransform(params: UseModalTransformParams) {
         }
         return;
       }
-      // Не модальный режим: G/S/R запускают операцию над выделением
+      // Не модальный режим: G/S/R запускают операцию над выделением,
+      // ',' (запятая) переключает ориентацию осей Global ↔ Local
+      if (sym === ',' && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (!t.isActive) {
+          t.setOrientation(t.orientation === 'global' ? 'local' : 'global');
+        }
+        return;
+      }
       const op = KEY_START[sym];
       if (!op || event.ctrlKey || event.metaKey || event.altKey) return;
       const { mesh, selection, weld, table, meshRef, pivot } = paramsRef.current;

@@ -12,8 +12,7 @@ export type GrabTarget =
   | { kind: 'screen' }
   | { kind: 'scaleAxis'; axis: GizmoAxis }
   | { kind: 'scaleUniform' }
-  | { kind: 'rotateAxis'; axis: GizmoAxis }
-  | { kind: 'rotateView' };
+  | { kind: 'rotateAxis'; axis: GizmoAxis };
 
 export type GizmoGrabHandler = (target: GrabTarget, event: ThreeEvent<PointerEvent>) => void;
 
@@ -271,7 +270,5 @@ export function grabTargetId(target: GrabTarget): string {
       return 'scale:center';
     case 'rotateAxis':
       return `rotate:${target.axis}`;
-    case 'rotateView':
-      return 'rotate:view';
   }
 }

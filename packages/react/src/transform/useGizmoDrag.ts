@@ -141,10 +141,5 @@ function grabMode(
       return scaleUniformMode(camera, origin, raycaster);
     case 'rotateAxis':
       return rotateMode(origin, axisDir(target.axis, localAxes), raycaster);
-    case 'rotateView': {
-      const normal = new THREE.Vector3();
-      camera.getWorldDirection(normal);
-      return rotateMode(origin, normal.normalize(), raycaster);
-    }
   }
 }

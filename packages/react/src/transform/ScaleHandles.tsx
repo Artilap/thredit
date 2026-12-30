@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
 import { AXIS_COLORS, AXIS_ROTATIONS } from './TranslateHandles';
-import { GIZMO_HOVER_MATERIAL, handleMaterial } from './handleMaterials';
+import { handleMaterial } from './handleMaterials';
 import { useHandleHighlight, useHandleHover } from './useHandleHighlight';
 import type { GizmoAxis, GizmoGrabHandler } from './useGizmoDrag';
 
@@ -56,7 +56,7 @@ function ScaleAxisHandle({ axis, onGrab }: { axis: GizmoAxis; onGrab: GizmoGrabH
   const handleId = `scale:${axis}`;
   const highlighted = useHandleHighlight(handleId);
   const hover = useHandleHover(handleId);
-  const material = handleMaterial(SCALE_SHAFT_MATERIALS[axis], GIZMO_HOVER_MATERIAL, highlighted);
+  const material = handleMaterial(SCALE_SHAFT_MATERIALS[axis], highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -89,7 +89,7 @@ function ScaleAxisHandle({ axis, onGrab }: { axis: GizmoAxis; onGrab: GizmoGrabH
 function ScaleCenterHandle({ onGrab }: { onGrab: GizmoGrabHandler }) {
   const highlighted = useHandleHighlight('scale:center');
   const hover = useHandleHover('scale:center');
-  const material = handleMaterial(SCALE_CENTER_MATERIAL, GIZMO_HOVER_MATERIAL, highlighted);
+  const material = handleMaterial(SCALE_CENTER_MATERIAL, highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();

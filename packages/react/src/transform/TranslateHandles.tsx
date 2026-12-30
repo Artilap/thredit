@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import type { ThreeEvent } from '@react-three/fiber';
 import * as THREE from 'three';
-import { GIZMO_HOVER_MATERIAL, GIZMO_HOVER_SOFT_MATERIAL, handleMaterial } from './handleMaterials';
+import { handleMaterial } from './handleMaterials';
 import { useHandleHighlight, useHandleHover } from './useHandleHighlight';
 import type { GrabTarget, GizmoGrabHandler, GizmoAxis, GizmoPlane } from './useGizmoDrag';
 
@@ -22,7 +22,7 @@ export const PLANE_COLORS: Record<GizmoPlane, string> = {
 /** Цвет центрального куба (свободное перемещение) */
 export const CENTER_COLOR = '#dddddd';
 
-/** Цвет подсветки ручек — GIZMO_HOVER_COLOR в handleMaterials.ts */
+/** Цвет подсветки ручек — более насыщенный базовый цвет (handleMaterials.ts) */
 
 /** Длины ручек в единицах gizmo (1.0 = полный размер в px) */
 export const SHAFT_LENGTH = 0.75;
@@ -131,7 +131,7 @@ export function AxisArrow({ axis, onGrab }: AxisHandleProps) {
   const handleId = `translate:${axis}`;
   const highlighted = useHandleHighlight(handleId);
   const hover = useHandleHover(handleId);
-  const material = handleMaterial(AXIS_MATERIALS[axis], GIZMO_HOVER_MATERIAL, highlighted);
+  const material = handleMaterial(AXIS_MATERIALS[axis], highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -162,7 +162,7 @@ export function PlaneHandle({ plane, onGrab }: { plane: GizmoPlane; onGrab: Gizm
   const handleId = `translate:${plane}`;
   const highlighted = useHandleHighlight(handleId);
   const hover = useHandleHover(handleId);
-  const material = handleMaterial(PLANE_MATERIALS[plane], GIZMO_HOVER_SOFT_MATERIAL, highlighted);
+  const material = handleMaterial(PLANE_MATERIALS[plane], highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();
@@ -190,7 +190,7 @@ export function PlaneHandle({ plane, onGrab }: { plane: GizmoPlane; onGrab: Gizm
 export function CenterHandle({ onGrab }: { onGrab: GizmoGrabHandler }) {
   const highlighted = useHandleHighlight('translate:center');
   const hover = useHandleHover('translate:center');
-  const material = handleMaterial(CENTER_MATERIAL, GIZMO_HOVER_MATERIAL, highlighted);
+  const material = handleMaterial(CENTER_MATERIAL, highlighted);
   const handlePointerDown = useCallback(
     (event: ThreeEvent<PointerEvent>) => {
       event.stopPropagation();

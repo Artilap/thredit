@@ -1,29 +1,30 @@
 import * as THREE from 'three';
 
-/** Цвет подсветки ручки при наведении/перетаскивании */
-export const GIZMO_HOVER_COLOR = '#ffaa00';
+/**
+ * Материал подсвеченной ручки: копия базового материала с более насыщенным
+ * цветом того же оттенка — насыщенность +0.4 (до максимума) и lightness −0.2,
+ * чтобы цвет стал глубже и ярче воспринимался, но не уходил в белый.
+ * Кэшируется по базовому материалу — создаётся один раз, не на кадр/рендер.
+ */
+const HOVER_CACHE = new Map<THREE.MeshBasicMaterial, THREE.MeshBasicMaterial>();
 
-/** Материал подсвеченной ручки (наведение/перетаскивание) */
-export const GIZMO_HOVER_MATERIAL = new THREE.MeshBasicMaterial({
-  color: GIZMO_HOVER_COLOR,
-  depthTest: false,
-  transparent: true,
-});
-
-/** Полупрозрачный материал подсветки (плоскостные ручки) */
-export const GIZMO_HOVER_SOFT_MATERIAL = new THREE.MeshBasicMaterial({
-  color: GIZMO_HOVER_COLOR,
-  depthTest: false,
-  transparent: true,
-  opacity: 0.7,
-  side: THREE.DoubleSide,
-});
-
-/** Материал ручки с учётом подсветки */
+/** Материал ручки с учётом подсветки (наведение/перетаскивание) */
 export function handleMaterial(
-  base: THREE.Material,
-  hover: THREE.Material,
+  base: THREE.MeshBasicMaterial,
   highlighted: boolean,
-): THREE.Material {
-  return highlighted ? hover : base;
+): THREE.MeshBasicMaterial {
+  if (!highlighted) return base;
+  let hover = HOVER_CACHE.get(base);
+  if (!hover) {
+    hover = base.clone();
+    const hsl = { h: 0, s: 0, l: 0 };
+    base.color.getHSL(hsl);
+    hover.color.setHSL(
+      hsl.h,
+      Math.min(1, hsl.s + 0.4),
+      Math.max(0.05, hsl.l - 0.2),
+    );
+    HOVER_CACHE.set(base, hover);
+  }
+  return hover;
 }

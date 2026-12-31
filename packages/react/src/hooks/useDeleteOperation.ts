@@ -1,5 +1,5 @@
 import { useCallback, useEffect } from 'react';
-import { deleteFaces, emptySelection } from '@thredit/core';
+import { deleteFaces, dissolveEdges, emptySelection } from '@thredit/core';
 import { useEditorStoreApi } from '../MeshEditorProvider';
 import { useTransformStoreApi } from '../transform/TransformStoreContext';
 
@@ -25,7 +25,11 @@ function isTypingTarget(event: KeyboardEvent): boolean {
 /**
  * Топологические операции удаления (этап 4):
  *  - X в режиме граней — удалить выделенные грани (deleteFaces из core);
- *  - X в режиме рёбер — dissolve выбранных рёбер (инкремент 5 этапа 4).
+ *  - X в режиме рёбер — dissolve выбранных рёбер (dissolveEdges из core):
+ *    смежные грани сливаются, граничный контур ретриангулируется. Каскад
+ *    в стиле Blender (use_verts по умолчанию): вершины-концы растворённых
+ *    внутренних рёбер растворяются тоже — фигура меняется, а не только
+ *    диагональ (см. dissolveCascade.ts в core).
  *
  * После операции индексы граней смещаются, поэтому выделение сбрасывается.
  * Снимок в undo записывается автоматически: setMesh пушит предыдущий меш
@@ -53,8 +57,23 @@ export function useDeleteOperation(): {
   }, [store]);
 
   const deleteSelectedEdges = useCallback(() => {
-    // Dissolve рёбер — инкремент 5 этапа 4; пока no-op
-  }, []);
+    const state = store.getState();
+    const { mesh, selection } = state;
+    if (!mesh || selection.mode !== 'edge' || selection.selectedEdges.size === 0) {
+      return;
+    }
+    try {
+      const next = dissolveEdges(mesh, selection.selectedEdges);
+      // No-op (граничные рёбра / замкнутые регионы) — состояние не меняем,
+      // чтобы не писать лишний undo-снимок и не сбрасывать выделение.
+      if (next === mesh) return;
+      // Ключи рёбер после dissolve недействительны — выделение сбрасывается.
+      store.setState({ mesh: next, selection: emptySelection('edge') });
+    } catch (error) {
+      // Non-manifold рёбра и неизвестные ключи — Error из core.
+      console.error('[thredit] deleteSelectedEdges failed', error);
+    }
+  }, [store]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

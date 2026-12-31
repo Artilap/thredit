@@ -5,6 +5,7 @@ export * from './edgeLoop';
 export * from './selectionOps';
 export * from './delete';
 export * from './dissolve';
+export * from './dissolveCascade';
 export * from './dissolveEdges';
 export * from './earClip';
 // Vec3 не ре-экспортируется из barrel (конфликт с transform/pivot.Vec3);

@@ -96,4 +96,102 @@ describe('triangulatePolygon3D', () => {
     ];
     expect(() => triangulatePolygon3D(line)).toThrowError(/degenerate/);
   });
+
+  it('неплоский контур без fallbackFan — Error «no ear found»', () => {
+    // Реальный кейс: ребро куба между перпендикулярными гранями после
+    // первого dissolve (v0,v1,v2 в плоскости y=0.5, v3 вне её)
+    const quad: Vec3[] = [
+      [0.5, 0.5, -0.5],
+      [-0.5, 0.5, 0.5],
+      [0.5, 0.5, 0.5],
+      [-0.5, -0.5, 0.5],
+    ];
+    expect(() => triangulatePolygon3D(quad)).toThrowError(/no ear found/);
+  });
+
+  it('неплоский контур с fallbackFan — n-2 треугольника, winding сохранён', () => {
+    const quad: Vec3[] = [
+      [0.5, 0.5, -0.5],
+      [-0.5, 0.5, 0.5],
+      [0.5, 0.5, 0.5],
+      [-0.5, -0.5, 0.5],
+    ];
+    const tris = triangulatePolygon3D(quad, undefined, { fallbackFan: true });
+    // Веер от первой вершины кольца: [0,1,2], [0,2,3]
+    expect(tris).toEqual([
+      [0, 1, 2],
+      [0, 2, 3],
+    ]);
+  });
+
+  it('forbiddenPairs: ухо с запрещённой диагональю пропускается, берётся другая диагональ', () => {
+    const square: Vec3[] = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 1, 0],
+      [0, 1, 0],
+    ];
+    // Без ограничений ухо при вершине 0 создаёт диагональ (1,3)
+    const defaultTris = triangulatePolygon3D(square);
+    expect(defaultTris).toEqual([
+      [3, 0, 1],
+      [1, 2, 3],
+    ]);
+    // Запрет (1,3) → триангуляция по другой диагонали (0,2)
+    const tris = triangulatePolygon3D(square, undefined, {
+      forbiddenPairs: new Set(['1-3']),
+    });
+    expect(tris).toEqual([
+      [0, 1, 2],
+      [0, 2, 3],
+    ]);
+  });
+
+  it('forbiddenPairs: обе диагонали запрещены, без fallbackFan — Error «no ear found»', () => {
+    const square: Vec3[] = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 1, 0],
+      [0, 1, 0],
+    ];
+    expect(() =>
+      triangulatePolygon3D(square, undefined, {
+        forbiddenPairs: new Set(['0-2', '1-3']),
+      }),
+    ).toThrowError(/no ear found/);
+  });
+
+  it('forbiddenPairs: обе диагонали запрещены, с fallbackFan — Error о невозможности триангуляции', () => {
+    const square: Vec3[] = [
+      [0, 0, 0],
+      [1, 0, 0],
+      [1, 1, 0],
+      [0, 1, 0],
+    ];
+    expect(() =>
+      triangulatePolygon3D(square, undefined, {
+        fallbackFan: true,
+        forbiddenPairs: new Set(['0-2', '1-3']),
+      }),
+    ).toThrowError(/recreating a dissolved edge/);
+  });
+
+  it('fallbackFan + forbiddenPairs: вершина веера не создаёт запрещённых рёбер', () => {
+    // Неплоский квад куба: веер от вершины 0 создаёт ребро (0,2) — запрещено;
+    // веер переезжает на вершину 1
+    const quad: Vec3[] = [
+      [0.5, 0.5, -0.5],
+      [-0.5, 0.5, 0.5],
+      [0.5, 0.5, 0.5],
+      [-0.5, -0.5, 0.5],
+    ];
+    const tris = triangulatePolygon3D(quad, undefined, {
+      fallbackFan: true,
+      forbiddenPairs: new Set(['0-2']),
+    });
+    expect(tris).toEqual([
+      [1, 2, 3],
+      [1, 3, 0],
+    ]);
+  });
 });

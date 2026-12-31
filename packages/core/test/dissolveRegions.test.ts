@@ -80,7 +80,7 @@ describe('buildDissolveRegions', () => {
     const mesh = createGridMesh(2, 2);
     const { weld, table } = setup(mesh);
     // Грань 0: (0,0)(1,0)(1,1), грань 1: (0,0)(1,1)(0,1) — диагональ (0,0)-(1,1)
-    const regions = buildDissolveRegions(mesh, new Set([keyOf(weld, 0, 4)]), table);
+    const { regions } = buildDissolveRegions(mesh, new Set([keyOf(weld, 0, 4)]), table);
     expect(regions).toHaveLength(1);
     expect(regions[0].faces).toEqual([0, 1]);
     expect(regions[0].loop).toHaveLength(4);
@@ -97,7 +97,7 @@ describe('buildDissolveRegions', () => {
       keyOf(weld, 18, 19), // грань 6: (1,1)-(2,1)
       keyOf(weld, 18, 20), // грань 6: (1,1)-(2,2) — диагональ
     ]);
-    const regions = buildDissolveRegions(mesh, keys, table);
+    const { regions } = buildDissolveRegions(mesh, keys, table);
     expect(regions).toHaveLength(1);
     expect(regions[0].faces).toEqual([0, 3, 6, 7]);
     expect(regions[0].loop).toHaveLength(6);
@@ -114,7 +114,7 @@ describe('buildDissolveRegions', () => {
       }
     }
     expect(spokes.size).toBe(5);
-    const regions = buildDissolveRegions(mesh, spokes, table);
+    const { regions } = buildDissolveRegions(mesh, spokes, table);
     expect(regions).toHaveLength(1);
     expect(regions[0].faces).toHaveLength(5);
     expect(regions[0].loop).toHaveLength(5);
@@ -132,7 +132,7 @@ describe('buildDissolveRegions', () => {
       }
     }
     expect(throughCenter.size).toBe(6);
-    const regions = buildDissolveRegions(mesh, throughCenter, table);
+    const { regions } = buildDissolveRegions(mesh, throughCenter, table);
     expect(regions).toHaveLength(1);
     // В регион входят 6 граней (по 2 на квад, кроме квадов ниже-справа и
     // выше-слева, не содержащих центр); контур — шестиугольник без центра
@@ -164,13 +164,17 @@ describe('buildDissolveRegions', () => {
     const mesh = createGridMesh(2, 2);
     const { weld, table } = setup(mesh);
     // Ребро (0,0)-(1,0) нижней границы: копии 0 и 1 грани 0
-    expect(buildDissolveRegions(mesh, new Set([keyOf(weld, 0, 1)]), table)).toHaveLength(0);
+    const { regions, droppedFaces } = buildDissolveRegions(mesh, new Set([keyOf(weld, 0, 1)]), table);
+    expect(regions).toHaveLength(0);
+    expect(droppedFaces).toHaveLength(0);
   });
 
   it('все рёбра замкнутого меша (куб) — регионов нет (пустой контур)', () => {
     const mesh = createCubeMesh(1);
     const { table } = setup(mesh);
-    expect(buildDissolveRegions(mesh, new Set(table.edges.keys()), table)).toHaveLength(0);
+    const { regions, droppedFaces } = buildDissolveRegions(mesh, new Set(table.edges.keys()), table);
+    expect(regions).toHaveLength(0);
+    expect(droppedFaces).toHaveLength(0);
   });
 
   it('два независимых ребра — два региона', () => {
@@ -178,18 +182,39 @@ describe('buildDissolveRegions', () => {
     const { weld, table } = setup(mesh);
     const d1 = keyOf(weld, 0, 4); // диагональ квада (0,0): (0,0)-(1,1)
     const d2 = keyOf(weld, 18, 20); // диагональ квада (1,1): (1,1)-(2,2)
-    expect(buildDissolveRegions(mesh, new Set([d1, d2]), table)).toHaveLength(2);
+    const { regions } = buildDissolveRegions(mesh, new Set([d1, d2]), table);
+    expect(regions).toHaveLength(2);
   });
 
-  it('non-manifold ребро (3 грани) — Error с контекстом', () => {
+  it('non-manifold ребро (3 грани) — пропускается (растворение не выполняется)', () => {
     const mesh = createNonManifoldMesh();
     const { weld, table } = setup(mesh);
-    expect(() => buildDissolveRegions(mesh, new Set([keyOf(weld, 0, 1)]), table)).toThrowError(/non-manifold/);
+    const { regions, droppedFaces } = buildDissolveRegions(mesh, new Set([keyOf(weld, 0, 1)]), table);
+    expect(regions).toHaveLength(0);
+    expect(droppedFaces).toHaveLength(0);
   });
 
-  it('неизвестный ключ ребра — Error', () => {
+  it('неизвестный ключ ребра — пропускается (no-op)', () => {
     const mesh = createGridMesh(1, 1);
     const { table } = setup(mesh);
-    expect(() => buildDissolveRegions(mesh, new Set(['999-1000']), table)).toThrowError(/not found/);
+    const { regions, droppedFaces } = buildDissolveRegions(mesh, new Set(['999-1000']), table);
+    expect(regions).toHaveLength(0);
+    expect(droppedFaces).toHaveLength(0);
+  });
+
+  it('вырожденный «флаг» из двух зеркальных граней — обе грани отбрасываются', () => {
+    // Две грани с общим набором вершин (противоположный winding):
+    // растворение их общего ребра схлопывает поверхность
+    const mesh: EditableMesh = {
+      id: 'flap',
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0]),
+      colors: null,
+      uvs: null,
+      faceMaterials: new Map(),
+    };
+    const { weld, table } = setup(mesh);
+    const { regions, droppedFaces } = buildDissolveRegions(mesh, new Set([keyOf(weld, 0, 1)]), table);
+    expect(regions).toHaveLength(0);
+    expect(droppedFaces).toEqual([0, 1]);
   });
 });

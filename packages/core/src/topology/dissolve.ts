@@ -63,34 +63,48 @@ class DisjointSet {
  * Разбивает грани, соединённые выбранными рёбрами, на регионы слияния
  * и извлекает граничный контур каждого региона.
  *
- * Классификация выбранных рёбер:
+ * Классификация выбранных рёбер (по Blender edbm_dissolve_edges_exec):
  *  - 2 смежные грани — растворяемое ребро (грани объединяются);
- *  - 1 смежная грань (граница меша) — пропускается (no-op, v1);
- *  - >2 граней — non-manifold, Error с контекстом.
+ *  - 1 смежная грань (граница меша) — пропускается (no-op);
+ *  - >2 граней (non-manifold) — пропускается (растворение не выполняется);
+ *  - ключ отсутствует в меша (устаревшее выделение) — пропускается (no-op).
+ *
+ * Вырожденный «флаг» — две зеркальные грани с общим набором вершин
+ * (общие все три ребра): растворение их ребра схлопывает поверхность,
+ * обе грани попадают в `droppedFaces` и удаляются целиком.
  *
  * Регион с пустым контуром (растворены все рёбра замкнутого меша)
  * не попадает в результат — dissolveEdges сохранит его грани как есть.
  * Сложный контур (вершина встречается в контуре дважды, «бабочка»)
  * — Error: v1 поддерживает только простые односвязные регионы.
  */
+export interface DissolvePlan {
+  regions: DissolveRegion[];
+  /** Грани, отбрасываемые целиком (вырожденный «флаг» из 2 зеркальных граней) */
+  droppedFaces: number[];
+}
+
 export function buildDissolveRegions(
   mesh: EditableMesh,
   edgeKeys: Set<string>,
   table: EdgeTable,
-): DissolveRegion[] {
+): DissolvePlan {
   const faceCount = mesh.positions.length / 9;
   const interior = new Set<string>();
+  const droppedFaces = new Set<number>();
 
   for (const key of edgeKeys) {
     const edge = table.edges.get(key);
-    if (!edge) {
-      throw new Error(`[thredit] dissolveEdges: edge ${key} not found in mesh`);
-    }
+    if (!edge) continue;
     if (edge.faces.length === 1) continue;
-    if (edge.faces.length > 2) {
-      throw new Error(
-        `[thredit] dissolveEdges: edge ${key} is non-manifold (${edge.faces.length} adjacent faces)`,
-      );
+    if (edge.faces.length > 2) continue;
+    if (
+      edge.faces.length === 2 &&
+      isDegenerateFlap(edge.faces[0].faceIndex, edge.faces[1].faceIndex, table)
+    ) {
+      droppedFaces.add(edge.faces[0].faceIndex);
+      droppedFaces.add(edge.faces[1].faceIndex);
+      continue;
     }
     for (const ref of edge.faces) {
       if (ref.faceIndex < 0 || ref.faceIndex >= faceCount) {
@@ -104,6 +118,11 @@ export function buildDissolveRegions(
   for (const key of interior) {
     const edge = table.edges.get(key);
     if (!edge) continue;
+    // «Флаговые» грани отбрасываются целиком — не включаем их в регионы,
+    // иначе регион, содержащий отброшенную грань, не будет эмитирован
+    // (дыра в меше): грань пропускается циклом сборки как dissolved,
+    // но region.faces[0] никогда не достигается.
+    if (edge.faces.some((ref) => droppedFaces.has(ref.faceIndex))) continue;
     ds.union(edge.faces[0].faceIndex, edge.faces[1].faceIndex);
   }
 
@@ -111,6 +130,7 @@ export function buildDissolveRegions(
   for (const key of interior) {
     const edge = table.edges.get(key);
     if (!edge) continue;
+    if (edge.faces.some((ref) => droppedFaces.has(ref.faceIndex))) continue;
     for (const ref of edge.faces) {
       const root = ds.find(ref.faceIndex);
       let group = groups.get(root);
@@ -128,7 +148,19 @@ export function buildDissolveRegions(
     if (region) regions.push(region);
   }
   regions.sort((a, b) => a.faces[0] - b.faces[0]);
-  return regions;
+  return { regions, droppedFaces: [...droppedFaces].sort((a, b) => a - b) };
+}
+
+/**
+ * Вырожденный «флаг»: две грани с общим набором вершин (общие все три
+ * ребра) — зеркальные дубликаты. Растворение их общего ребра схлопывает
+ * поверхность: регион не триангулируется, обе грани отбрасываются.
+ * Экспортируется для каскада dissolve (dissolveCascade.ts): флаговые
+ * рёбра не порождают растворения вершин.
+ */
+export function isDegenerateFlap(faceA: number, faceB: number, table: EdgeTable): boolean {
+  const edgesB = table.faceEdges[faceB];
+  return table.faceEdges[faceA].every((key) => edgesB.includes(key));
 }
 
 /**

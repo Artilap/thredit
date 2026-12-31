@@ -7,6 +7,13 @@
  * классический ear clipping с проверкой выпуклости и отсутствия
  * других вершин внутри уха. Возвращает тройки индексов входного
  * массива в исходном порядке обхода.
+ *
+ * Для неплоского контура (ребро между гранями в разных плоскостях,
+ * например на кубе или сфере) проекция на среднюю плоскость может быть
+ * самопересекающейся — тогда ear clipping не находит уха. В этом случае
+ * с опцией `fallbackFan` оставшееся кольцо триангулируется веером от
+ * первой вершины: топологически корректная триангуляция с сохранением
+ * winding, но геометрия («поверхность») определяется этим веером.
  */
 import { DEFAULT_TOPOLOGY_EPSILON, normalizeVec3, type Vec3 } from './helpers';
 
@@ -45,11 +52,30 @@ const cross2 = (ax: number, ay: number, bx: number, by: number): number => ax * 
  * Триангулирует полигон. `vertices` — координаты контура в порядке
  * обхода (минимум 3, ненулевая площадь). Возвращает тройки индексов
  * `vertices`; ориентация треугольников повторяет ориентацию контура.
- * Бросает Error для вырожденного/несамопересекающегося полигона.
+ * Бросает Error для вырожденного/несамопересекающегося полигона,
+ * если не включён `fallbackFan` (веер для оставшегося кольца).
  */
+export interface TriangulatePolygonOptions {
+  /** Fallback: веерная триангуляция, если ear clipping не нашёл уха */
+  fallbackFan?: boolean;
+  /**
+   * Запрещённые пары индексов вершин полигона (ключ "i-j", i<j):
+   * диагонали, которые нельзя создавать (растворённые рёбра региона).
+   * Ухо с такой диагональю пропускается; веер выбирает вершину,
+   * веерные рёбра которой не запрещены.
+   */
+  forbiddenPairs?: ReadonlySet<string>;
+}
+
+/** Ключ пары индексов ("i-j", отсортировано) для forbiddenPairs */
+export function pairKey(a: number, b: number): string {
+  return a < b ? `${a}-${b}` : `${b}-${a}`;
+}
+
 export function triangulatePolygon3D(
   vertices: readonly Vec3[],
   epsilon: number = DEFAULT_TOPOLOGY_EPSILON,
+  options: TriangulatePolygonOptions = {},
 ): Array<[number, number, number]> {
   const n = vertices.length;
   if (n < 3) {
@@ -85,8 +111,14 @@ export function triangulatePolygon3D(
     if (guard++ > guardLimit) {
       throw new Error('[thredit] triangulatePolygon3D: ear clipping did not converge');
     }
-    const ear = findEar(ring, xs, ys, orientation, epsilon);
+    const ear = findEar(ring, xs, ys, orientation, epsilon, options.forbiddenPairs);
     if (ear < 0) {
+      if (options.fallbackFan) {
+        // Неплоский контур: проекция самопересекается — веер от вершины,
+        // не создающей запрещённых рёбер, сохраняет порядок обхода и топологию
+        fanRing(ring, triangles, options.forbiddenPairs);
+        return triangles;
+      }
       throw new Error('[thredit] triangulatePolygon3D: no ear found (non-simple polygon?)');
     }
     const count = ring.length;
@@ -98,6 +130,38 @@ export function triangulatePolygon3D(
   }
   triangles.push([ring[0], ring[1], ring[2]]);
   return triangles;
+}
+
+/** Веерная триангуляция кольца: вершина веера не создаёт запрещённых рёбер */
+function fanRing(
+  ring: readonly number[],
+  triangles: Array<[number, number, number]>,
+  forbidden?: ReadonlySet<string>,
+): void {
+  const n = ring.length;
+  for (let apex = 0; apex < n; apex++) {
+    if (forbidden && fanHasForbiddenPair(ring, apex, forbidden)) continue;
+    for (let i = 1; i < n - 1; i++) {
+      triangles.push([ring[apex], ring[(apex + i) % n], ring[(apex + i + 1) % n]]);
+    }
+    return;
+  }
+  throw new Error(
+    '[thredit] triangulatePolygon3D: cannot triangulate without recreating a dissolved edge',
+  );
+}
+
+/** Создаёт ли веер из вершины `apex` запрещённое ребро */
+function fanHasForbiddenPair(
+  ring: readonly number[],
+  apex: number,
+  forbidden: ReadonlySet<string>,
+): boolean {
+  for (const other of ring) {
+    if (other === ring[apex]) continue;
+    if (forbidden.has(pairKey(ring[apex], other))) return true;
+  }
+  return false;
 }
 
 /**
@@ -112,12 +176,15 @@ function findEar(
   ys: readonly number[],
   orientation: number,
   epsilon: number,
+  forbidden?: ReadonlySet<string>,
 ): number {
   const count = ring.length;
   for (let i = 0; i < count; i++) {
     const prev = ring[(i - 1 + count) % count];
     const cur = ring[i];
     const next = ring[(i + 1) % count];
+    // Ухо создаёт диагональ (prev, next) — она не должна быть запрещённой
+    if (forbidden && forbidden.has(pairKey(prev, next))) continue;
     if (!isConvex(xs, ys, prev, cur, next, orientation, epsilon)) continue;
     if (containsOtherVertex(ring, xs, ys, prev, cur, next, orientation, epsilon)) continue;
     return i;

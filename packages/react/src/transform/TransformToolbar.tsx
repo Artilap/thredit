@@ -1,3 +1,4 @@
+import { useEditorStore } from '../MeshEditorProvider';
 import { useTransformStore, useTransformStoreApi } from './TransformStoreContext';
 import { TOOLBAR_TEXTS } from './toolbarTexts';
 import type { TransformOperation, TransformOrientation } from './transformStore';
@@ -5,10 +6,13 @@ import type { TransformOperation, TransformOrientation } from './transformStore'
 const OPERATIONS: readonly TransformOperation[] = ['translate', 'scale', 'rotate'];
 const ORIENTATIONS: readonly TransformOrientation[] = ['global', 'local'];
 
+// Верхний центр: слева сверху — селектор фигуры демо-приложения,
+// справа — гизмо навигации камерой.
 const TOOLBAR_STYLE: React.CSSProperties = {
   position: 'absolute',
   top: 8,
-  left: 8,
+  left: '50%',
+  transform: 'translateX(-50%)',
   display: 'flex',
   alignItems: 'stretch',
   gap: 4,
@@ -78,12 +82,23 @@ function ToolbarButton({ label, active, disabled, title, onClick }: ToolbarButto
  * постоянно отображаемой операции gizmo (Move/Scale/Rotate) и ориентации
  * осей (Global/Local, дублируется клавишей «,»). Во время операции
  * (модальный режим или перетаскивание ручки) кнопки неактивны.
+ *
+ * Панель показывается только при непустом выделении: без выделения
+ * трансформации и ориентация осей бессмысленны. Hover-подсветка панель
+ * не открывает — только реальное выделение (клик/Shift+клик/A).
  */
 export function TransformToolbar() {
   const activeOperation = useTransformStore((state) => state.activeOperation);
   const orientation = useTransformStore((state) => state.orientation);
   const isActive = useTransformStore((state) => state.isActive);
+  const selection = useEditorStore((state) => state.selection);
   const store = useTransformStoreApi();
+
+  const hasSelection =
+    selection.selectedFaces.size > 0 ||
+    selection.selectedEdges.size > 0 ||
+    selection.selectedVertices.size > 0;
+  if (!hasSelection) return null;
 
   return (
     <div style={TOOLBAR_STYLE} role="toolbar" aria-label={TOOLBAR_TEXTS.label}>

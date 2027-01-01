@@ -3,7 +3,10 @@ import { HUD_TEXTS } from './hudTexts';
 
 const HUD_STYLE: React.CSSProperties = {
   position: 'absolute',
-  top: 8,
+  // Под панелью трансформации (верхний центр): HUD виден только в модальном
+  // режиме, который возможен лишь при выделении — панель гарантированно
+  // показана над ним.
+  top: 52,
   left: '50%',
   transform: 'translateX(-50%)',
   padding: '4px 10px',

@@ -11,6 +11,7 @@ import {
 import { useEditorStoreApi } from '../MeshEditorProvider';
 import { useTransformStore, useTransformStoreApi } from '../transform/TransformStoreContext';
 import { nearestQuadEdgeToCursor } from '../selection/nearestQuadEdge';
+import { isPointOccluded } from '../selection/isOccluded';
 import {
   distanceToSegmentPx,
   isBehindCamera,
@@ -54,7 +55,8 @@ export interface UsePickingResult {
  * по ближайшему к месту клика граничному ребру квада: сектор или кольцо),
  * клик по фону — снять всё. Грань выделяется целиком квадом, а треугольник
  * торца (веера крышки цилиндра/конуса) — целиком веером. Raycast — только
- * в обработчиках событий.
+ * в обработчиках событий. Окклюзия — как в Blender: элементы на дальней
+ * стороне меша не подсвечиваются и не выбираются (X-ray-режима нет).
  */
 export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingResult {
   const camera = useThree((s) => s.camera);
@@ -84,6 +86,8 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
       const projector = makeProjector(camera, rect.width, rect.height);
       const coords: ScreenCoords = { x: 0, y: 0, z: 0 };
       const lp = topo.logicalPositions;
+      // Один raycaster на вызов: окклюзия вершин/рёбер + пикинг граней
+      const raycaster = new THREE.Raycaster();
 
       // 1. Вершины — максимальный приоритет
       let bestVertex = -1;
@@ -97,11 +101,26 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
           bestVertex = v;
         }
       }
-      if (bestVertex >= 0) return { type: 'vertex', vertexIndex: bestVertex };
+      if (bestVertex >= 0) {
+        // Окклюзия в стиле Blender: вершина на дальней стороне меша
+        // недоступна для наведения — луч от камеры упирается в лицевую
+        // поверхность раньше самой вершины.
+        const mesh = meshRef.current;
+        const vp = new THREE.Vector3(
+          lp[bestVertex * 3],
+          lp[bestVertex * 3 + 1],
+          lp[bestVertex * 3 + 2],
+        );
+        if (mesh && !isPointOccluded(mesh, camera, vp, raycaster)) {
+          return { type: 'vertex', vertexIndex: bestVertex };
+        }
+      }
 
       // 2. Рёбра — расстояние до отрезка в экранных координатах
       let bestEdge: string | null = null;
       let bestEdgeDist = EDGE_PICK_THRESHOLD_PX;
+      let bestEdgeA = -1;
+      let bestEdgeB = -1;
       for (const edge of topo.table.edges.values()) {
         const a = edge.a * 3;
         const b = edge.b * 3;
@@ -115,15 +134,29 @@ export function usePicking({ meshRef, topology }: UsePickingParams): UsePickingR
         if (dist < bestEdgeDist) {
           bestEdgeDist = dist;
           bestEdge = edge.key;
+          bestEdgeA = edge.a;
+          bestEdgeB = edge.b;
         }
       }
-      if (bestEdge) return { type: 'edge', edgeKey: bestEdge };
+      if (bestEdge) {
+        // Окклюзия: середина ребра на дальней стороне скрыта лицевой
+        // поверхностью — ребро недоступно (как в Blender).
+        const mesh = meshRef.current;
+        const mid = new THREE.Vector3(
+          (lp[bestEdgeA * 3] + lp[bestEdgeB * 3]) / 2,
+          (lp[bestEdgeA * 3 + 1] + lp[bestEdgeB * 3 + 1]) / 2,
+          (lp[bestEdgeA * 3 + 2] + lp[bestEdgeB * 3 + 2]) / 2,
+        );
+        if (mesh && !isPointOccluded(mesh, camera, mid, raycaster)) {
+          return { type: 'edge', edgeKey: bestEdge };
+        }
+      }
 
-      // 3. Грань — raycast по мешу
+      // 3. Грань — raycast по мешу; берётся первое (ближайшее) пересечение,
+      // поэтому грань на дальней стороне недостижима сама по себе.
       const mesh = meshRef.current;
       if (!mesh) return null;
       const ndc = new THREE.Vector2((px / rect.width) * 2 - 1, -(py / rect.height) * 2 + 1);
-      const raycaster = new THREE.Raycaster();
       raycaster.setFromCamera(ndc, camera);
       const hits = raycaster.intersectObject(mesh, false);
       const hit = hits.find((h) => h.faceIndex !== undefined);

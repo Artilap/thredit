@@ -65,6 +65,13 @@ export interface TriangulatePolygonOptions {
    * веерные рёбра которой не запрещены.
    */
   forbiddenPairs?: ReadonlySet<string>;
+  /**
+   * Нормаль плоскости проекции. По умолчанию — нормаль Ньюэлла; для
+   * неплоских контуров можно передать альтернативную (например,
+   * направление наименьшей дисперсии вершин), чтобы проекция была
+   * простым полигоном.
+   */
+  projectionNormal?: Vec3;
 }
 
 /** Ключ пары индексов ("i-j", отсортировано) для forbiddenPairs */
@@ -81,7 +88,9 @@ export function triangulatePolygon3D(
   if (n < 3) {
     throw new Error(`[thredit] triangulatePolygon3D: polygon needs ≥3 vertices, got ${n}`);
   }
-  const normal = newellNormal(vertices);
+  const normal = options.projectionNormal
+    ? normalizeVec3(options.projectionNormal)
+    : newellNormal(vertices);
   if (dot(normal, normal) < 0.5) {
     throw new Error('[thredit] triangulatePolygon3D: degenerate polygon (zero-area contour)');
   }

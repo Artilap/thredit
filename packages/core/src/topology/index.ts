@@ -7,6 +7,7 @@ export * from './delete';
 export * from './dissolve';
 export * from './dissolveCascade';
 export * from './dissolveEdges';
+export * from './dissolveFaces';
 export * from './earClip';
 // Vec3 не ре-экспортируется из barrel (конфликт с transform/pivot.Vec3);
 // внутри topology используется через прямой импорт из './helpers'

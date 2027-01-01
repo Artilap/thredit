@@ -50,7 +50,10 @@ export function useDeleteOperation(): {
     }
     try {
       const next = deleteFaces(mesh, new Set(selection.selectedFaces));
-      store.setState({ mesh: next, selection: emptySelection('face') });
+      // Через setMesh (не setState): setMesh пушит снимок предыдущего
+      // меша в undoStack — иначе Ctrl+Z не отменит операцию.
+      store.getState().setMesh(next);
+      store.setState({ selection: emptySelection('face') });
     } catch (error) {
       console.error('[thredit] deleteSelectedFaces failed', error);
     }
@@ -68,7 +71,10 @@ export function useDeleteOperation(): {
       // чтобы не писать лишний undo-снимок и не сбрасывать выделение.
       if (next === mesh) return;
       // Ключи рёбер после dissolve недействительны — выделение сбрасывается.
-      store.setState({ mesh: next, selection: emptySelection('edge') });
+      // Через setMesh (не setState): setMesh пушит снимок предыдущего
+      // меша в undoStack — иначе Ctrl+Z не отменит операцию.
+      store.getState().setMesh(next);
+      store.setState({ selection: emptySelection('edge') });
     } catch (error) {
       // Non-manifold рёбра и неизвестные ключи — Error из core.
       console.error('[thredit] deleteSelectedEdges failed', error);

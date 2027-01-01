@@ -71,11 +71,12 @@ function EditorViewport({ theme, onGeometryChange, onSelectionChange }: EditorVi
   const projection = useGizmoStore((state) => state.projection);
   const colors = THEMES[theme];
 
-  // Начальная инициализация выполняется один раз при монтировании
+  // onGeometryChange вызывается при каждой смене меша (в т.ч. после
+  // undo/redo) — на него завязаны счётчики демо-оверлея.
+  // Колбэк снаружи должен быть стабильным (useCallback).
   useEffect(() => {
     if (mesh) onGeometryChange?.(mesh);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [mesh, onGeometryChange]);
 
   useEffect(() => {
     onSelectionChange?.(selection);

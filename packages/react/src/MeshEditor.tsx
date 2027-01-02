@@ -27,6 +27,10 @@ export interface MeshEditorProps {
   onGeometryChange?: (mesh: EditableMesh) => void;
   onSelectionChange?: (selection: SelectionState) => void;
   theme?: ThemeName;
+  /** Двусторонний рендер поверхностей: грани видны и освещаются с обеих сторон */
+  doubleSided?: boolean;
+  /** Непрозрачность поверхностей, 0..1 (по умолчанию 1 — непрозрачно) */
+  surfaceOpacity?: number;
   /** Зарезервировано для этапа 6 (undo/redo через zundo) */
   enableUndoRedo?: boolean;
   /** Показывать гизмо навигации камерой в углу вьюпорта */
@@ -60,11 +64,19 @@ function resolveInitialGeometry(initial: NonNullable<MeshEditorProps['initialGeo
 
 interface EditorViewportProps {
   theme: ThemeName;
+  doubleSided: boolean;
+  surfaceOpacity: number;
   onGeometryChange?: (mesh: EditableMesh) => void;
   onSelectionChange?: (selection: SelectionState) => void;
 }
 
-function EditorViewport({ theme, onGeometryChange, onSelectionChange }: EditorViewportProps) {
+function EditorViewport({
+  theme,
+  doubleSided,
+  surfaceOpacity,
+  onGeometryChange,
+  onSelectionChange,
+}: EditorViewportProps) {
   const mesh = useEditorStore((state) => state.mesh);
   const selection = useEditorStore((state) => state.selection);
   const setMesh = useEditorStore((state) => state.setMesh);
@@ -101,7 +113,7 @@ function EditorViewport({ theme, onGeometryChange, onSelectionChange }: EditorVi
         far={100}
       />
       <BlenderOrbitControls />
-      <EditableMeshView />
+      <EditableMeshView doubleSided={doubleSided} surfaceOpacity={surfaceOpacity} />
       <CameraCommandExecutor />
     </Canvas>
   );
@@ -116,17 +128,23 @@ export function MeshEditor({
   onGeometryChange,
   onSelectionChange,
   theme = 'dark',
+  doubleSided = true,
+  surfaceOpacity = 1,
   enableUndoRedo = false,
   gizmo = true,
   gizmoCorner = 'top-right',
 }: MeshEditorProps) {
   const mesh = useMemo(() => resolveInitialGeometry(initialGeometry), [initialGeometry]);
+  // Значение вне 0..1 не ломает рендер (NaN/отрицательные приравниваются к границам)
+  const opacity = Math.min(1, Math.max(0, surfaceOpacity || 0));
 
   return (
     <MeshEditorProvider mesh={mesh} gizmoCorner={gizmoCorner}>
       <div style={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
         <EditorViewport
           theme={theme}
+          doubleSided={doubleSided}
+          surfaceOpacity={opacity}
           onGeometryChange={onGeometryChange}
           onSelectionChange={onSelectionChange}
         />

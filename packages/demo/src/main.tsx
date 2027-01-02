@@ -9,18 +9,27 @@ import {
   type SelectionState,
 } from '@thredit/core';
 import { HelpDialog } from './HelpDialog';
+import { SurfaceDropdown } from './SurfaceDropdown';
 import { TEXTS } from './uiTexts';
 
 const SHAPES = ['box', 'sphere', 'cone', 'cylinder'] as const;
 
-const topBarStyle: CSSProperties = {
+/** Левая колонка: «Фигура» + справка в верхнем ряду, под ними — «Поверхность» */
+const leftColumnStyle: CSSProperties = {
   position: 'absolute',
   top: 12,
   left: 12,
   display: 'flex',
+  flexDirection: 'column',
   alignItems: 'flex-start',
   gap: 8,
   pointerEvents: 'none',
+};
+
+const topRowStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'center',
+  gap: 8,
 };
 
 const shapePickerStyle: CSSProperties = {
@@ -37,9 +46,10 @@ const shapePickerStyle: CSSProperties = {
   userSelect: 'none',
 };
 
+/** Панель статистики — внизу окна, чтобы не перекрывать верхние контролы */
 const overlayStyle: CSSProperties = {
   position: 'absolute',
-  top: 56,
+  bottom: 12,
   left: 12,
   padding: '10px 14px',
   borderRadius: 8,
@@ -64,6 +74,9 @@ const selectStyle: CSSProperties = {
 
 function App() {
   const [shape, setShape] = useState<PrimitiveType>('box');
+  const [doubleSided, setDoubleSided] = useState(true);
+  // Ползунок «Прозрачность, %»: 0 — непрозрачно, 100 — полностью прозрачно
+  const [transparencyPercent, setTransparencyPercent] = useState(0);
   const [facesCount, setFacesCount] = useState(0);
   const [edgesCount, setEdgesCount] = useState(0);
   const [verticesCount, setVerticesCount] = useState(0);
@@ -89,23 +102,33 @@ function App() {
         onGeometryChange={handleGeometryChange}
         onSelectionChange={handleSelectionChange}
         theme="dark"
+        doubleSided={doubleSided}
+        surfaceOpacity={(100 - transparencyPercent) / 100}
       />
-      <div style={topBarStyle}>
-        <label style={shapePickerStyle}>
-          {TEXTS.shapeLabel}:
-          <select
-            style={selectStyle}
-            value={shape}
-            onChange={(event) => setShape(event.target.value as PrimitiveType)}
-          >
-            {SHAPES.map((option) => (
-              <option key={option} value={option}>
-                {TEXTS.shapes[option]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <HelpDialog />
+      <div style={leftColumnStyle}>
+        <div style={topRowStyle}>
+          <label style={shapePickerStyle}>
+            {TEXTS.shapeLabel}:
+            <select
+              style={selectStyle}
+              value={shape}
+              onChange={(event) => setShape(event.target.value as PrimitiveType)}
+            >
+              {SHAPES.map((option) => (
+                <option key={option} value={option}>
+                  {TEXTS.shapes[option]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <HelpDialog />
+        </div>
+        <SurfaceDropdown
+          doubleSided={doubleSided}
+          transparencyPercent={transparencyPercent}
+          onDoubleSidedChange={setDoubleSided}
+          onTransparencyPercentChange={setTransparencyPercent}
+        />
       </div>
       <div style={overlayStyle}>
         <div>{TEXTS.title}</div>

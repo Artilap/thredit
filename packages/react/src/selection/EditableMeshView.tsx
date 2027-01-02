@@ -13,12 +13,23 @@ import { VertexPointsOverlay } from './VertexPointsOverlay';
 import { WireframeOverlay } from './WireframeOverlay';
 import { TransformGizmo } from '../transform';
 
+/** Свойства отображения поверхностей меша */
+export interface EditableMeshViewProps {
+  /** Двусторонний рендер: грани видны с обеих сторон (по умолчанию включён) */
+  doubleSided?: boolean;
+  /** Непрозрачность поверхностей 0..1 (по умолчанию 1 — непрозрачно) */
+  surfaceOpacity?: number;
+}
+
 /**
  * Рендер редактируемого меша с системой выделения этапа 2:
  * единый hover-пикинг (вершина > ребро > грань), каркас и точки
  * вершин поверх сетки, подсветка граней через color-атрибут.
  */
-export function EditableMeshView() {
+export function EditableMeshView({
+  doubleSided = true,
+  surfaceOpacity = 1,
+}: EditableMeshViewProps) {
   const mesh = useEditorStore((state) => state.mesh);
   const meshRef = useRef<THREE.Mesh>(null);
 
@@ -58,11 +69,25 @@ export function EditableMeshView() {
 
   if (!mesh || !topology || !geometry) return null;
   const faceCount = mesh.positions.length / 9;
+  // Режим «рентгена» (как X-Ray в Blender): при непрозрачных поверхностях
+  // (прозрачность 0%) внутренности фигуры не видны — задние рёбра и вершины
+  // скрываются лицевыми гранями; при прозрачности > 0% видны насквозь.
+  const xray = surfaceOpacity < 1;
 
   return (
     <>
       <mesh ref={meshRef} geometry={geometry}>
-        <meshStandardMaterial vertexColors />
+        <meshStandardMaterial
+          vertexColors
+          side={doubleSided ? THREE.DoubleSide : THREE.FrontSide}
+          transparent={surfaceOpacity < 1}
+          opacity={surfaceOpacity}
+          // Сдвиг граней по глубине: рёбра/точки лежат ровно на поверхности
+          // и без этого конфликтуют с гранями при depthTest у оверлеев
+          polygonOffset
+          polygonOffsetFactor={1}
+          polygonOffsetUnits={1}
+        />
       </mesh>
       <FaceHighlight
         geometry={geometry}
@@ -75,16 +100,19 @@ export function EditableMeshView() {
         table={topology.table}
         logicalPositions={topology.logicalPositions}
         hover={hover}
+        xray={xray}
       />
       <HighlightedEdges
         table={topology.table}
         logicalPositions={topology.logicalPositions}
         hover={hover}
+        xray={xray}
       />
       <VertexPointsOverlay
         logicalPositions={topology.logicalPositions}
         logicalCount={topology.weld.logicalCount}
         hover={hover}
+        xray={xray}
       />
       <TransformGizmo meshRef={meshRef} />
     </>

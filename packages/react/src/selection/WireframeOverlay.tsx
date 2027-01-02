@@ -9,14 +9,17 @@ interface WireframeOverlayProps {
   table: EdgeTable;
   logicalPositions: Float32Array;
   hover: HoverTarget | null;
+  /** Рентген: true — каркас виден насквозь, false — скрыт лицевыми гранями */
+  xray: boolean;
 }
 
 /**
- * Каркас сетки: LineSegments по уникальным рёбрам. Каркас и вершины
- * показываются всегда (x-ray, depthTest: false), без пересборки
+ * Каркас сетки: LineSegments по уникальным рёбрам. Без рентгена каркас
+ * проверяется по глубине (задние рёбра скрыты поверхностью, как в Blender),
+ * с рентгеном виден насквозь (depthTest: false). Без пересборки
  * геометрии — обновляется только color-атрибут.
  */
-export function WireframeOverlay({ table, logicalPositions, hover }: WireframeOverlayProps) {
+export function WireframeOverlay({ table, logicalPositions, hover, xray }: WireframeOverlayProps) {
   const selection = useEditorStore((s) => s.selection);
 
   const { geometry, edgeKeys } = useMemo(() => {
@@ -63,7 +66,7 @@ export function WireframeOverlay({ table, logicalPositions, hover }: WireframeOv
 
   return (
     <lineSegments geometry={geometry} renderOrder={1}>
-      <lineBasicMaterial vertexColors depthTest={false} transparent opacity={1} />
+      <lineBasicMaterial vertexColors depthTest={!xray} transparent opacity={1} />
     </lineSegments>
   );
 }

@@ -11,16 +11,21 @@ interface VertexPointsOverlayProps {
   logicalPositions: Float32Array;
   logicalCount: number;
   hover: HoverTarget | null;
+  /** Рентген: true — точки видны насквозь, false — скрыты гранями */
+  xray: boolean;
 }
 
 /**
- * Точки вершин (THREE.Points). Рисуются поверх сетки (x-ray);
- * обновление выделения — только color-атрибут, без пересборки.
+ * Точки вершин (THREE.Points). Без рентгена проверяются по глубине
+ * (задние вершины скрыты поверхностью, как в Blender), с рентгеном
+ * рисуются поверх сетки; обновление выделения — только color-атрибут,
+ * без пересборки.
  */
 export function VertexPointsOverlay({
   logicalPositions,
   logicalCount,
   hover,
+  xray,
 }: VertexPointsOverlayProps) {
   const selection = useEditorStore((s) => s.selection);
 
@@ -57,7 +62,7 @@ export function VertexPointsOverlay({
 
   return (
     <points geometry={geometry} renderOrder={2}>
-      <pointsMaterial size={VERTEX_POINT_SIZE_PX} sizeAttenuation={false} vertexColors depthTest={false} />
+      <pointsMaterial size={VERTEX_POINT_SIZE_PX} sizeAttenuation={false} vertexColors depthTest={!xray} />
     </points>
   );
 }

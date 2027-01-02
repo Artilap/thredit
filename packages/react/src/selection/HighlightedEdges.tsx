@@ -10,6 +10,8 @@ interface HighlightedEdgesProps {
   table: EdgeTable;
   logicalPositions: Float32Array;
   hover: HoverTarget | null;
+  /** Рентген: true — подсветка видна насквозь, false — скрыта гранями */
+  xray: boolean;
 }
 
 /** Толщина fat-line поверх 1px каркаса, в пикселях экрана */
@@ -21,12 +23,13 @@ type Point3 = [number, number, number];
  * Толстые линии (fat lines, Line2/LineMaterial через drei Line) для
  * выделенных и наведённых рёбер и контуров выделенных граней.
  * LineBasicMaterial в WebGL всегда рисует 1px — поэтому подсветка
- * рисуется отдельным overlay'ем поверх каркаса (depthTest: false,
- * renderOrder 2), видна и когда элемент за другой частью фигуры.
+ * рисуется отдельным overlay'ем поверх каркаса (renderOrder 2).
+ * Без рентгена подсветка проверяется по глубине (задние рёбра скрыты
+ * лицевыми гранями), с рентгеном — видна насквозь.
  * Геометрия пересобирается только при изменении набора подсвеченных
  * рёбер — он мал по размеру.
  */
-export function HighlightedEdges({ table, logicalPositions, hover }: HighlightedEdgesProps) {
+export function HighlightedEdges({ table, logicalPositions, hover, xray }: HighlightedEdgesProps) {
   const selection = useEditorStore((s) => s.selection);
 
   const { points, colors } = useMemo(() => {
@@ -65,7 +68,7 @@ export function HighlightedEdges({ table, logicalPositions, hover }: Highlighted
       vertexColors={colors}
       lineWidth={HIGHLIGHT_LINE_WIDTH_PX}
       segments
-      depthTest={false}
+      depthTest={!xray}
       transparent
       renderOrder={2}
     />

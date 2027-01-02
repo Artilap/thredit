@@ -148,6 +148,8 @@ import { MeshEditor } from '@thredit/react';
   onGeometryChange={(geo) => {}}
   onSelectionChange={(sel) => {}}
   theme="dark"
+  doubleSided                      // двусторонние поверхности (по умолчанию включено)
+  surfaceOpacity={1}               // непрозрачность поверхностей 0..1 (по умолчанию 1)
   enableUndoRedo
   gizmo                            // гизмо навигации камерой (по умолчанию включено)
   gizmoCorner="top-right"          // top-left | top-right | bottom-left | bottom-right

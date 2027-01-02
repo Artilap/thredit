@@ -8,14 +8,22 @@ import {
   type PrimitiveType,
   type SelectionState,
 } from '@thredit/core';
+import { HelpDialog } from './HelpDialog';
 import { TEXTS } from './uiTexts';
 
 const SHAPES = ['box', 'sphere', 'cone', 'cylinder'] as const;
 
-const shapePickerStyle: CSSProperties = {
+const topBarStyle: CSSProperties = {
   position: 'absolute',
   top: 12,
   left: 12,
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: 8,
+  pointerEvents: 'none',
+};
+
+const shapePickerStyle: CSSProperties = {
   padding: '10px 14px',
   borderRadius: 8,
   background: 'rgba(20, 20, 24, 0.8)',
@@ -82,20 +90,23 @@ function App() {
         onSelectionChange={handleSelectionChange}
         theme="dark"
       />
-      <label style={shapePickerStyle}>
-        {TEXTS.shapeLabel}:
-        <select
-          style={selectStyle}
-          value={shape}
-          onChange={(event) => setShape(event.target.value as PrimitiveType)}
-        >
-          {SHAPES.map((option) => (
-            <option key={option} value={option}>
-              {TEXTS.shapes[option]}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div style={topBarStyle}>
+        <label style={shapePickerStyle}>
+          {TEXTS.shapeLabel}:
+          <select
+            style={selectStyle}
+            value={shape}
+            onChange={(event) => setShape(event.target.value as PrimitiveType)}
+          >
+            {SHAPES.map((option) => (
+              <option key={option} value={option}>
+                {TEXTS.shapes[option]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <HelpDialog />
+      </div>
       <div style={overlayStyle}>
         <div>{TEXTS.title}</div>
         <div>
@@ -107,7 +118,6 @@ function App() {
           {selected?.selectedEdges.size ?? 0} · {TEXTS.selectedVertices}:{' '}
           {selected?.selectedVertices.size ?? 0}
         </div>
-        <div>{TEXTS.hint}</div>
       </div>
     </div>
   );

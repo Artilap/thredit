@@ -3,9 +3,9 @@
  *
  * `dissolveEdges(mesh, edgeKeys, table?, options?)`: растворяет выбранные
  * рёбра — смежные грани сливаются в регионы (buildDissolveRegions),
- * граничный контур каждого региона ретриангулируется (triangulatePolygon3D),
- * остальные грани переносятся как есть. Иммутабельно: возвращает новый
- * EditableMesh.
+ * граничный контур каждого региона ретриангулируется (triangulateRegion —
+ * дефект-скоринг, как в dissolveFaces), остальные грани переносятся как есть.
+ * Иммутабельно: возвращает новый EditableMesh.
  *
  * Каскад (по умолчанию, опция useVerts — семантика Blender use_verts=true):
  * вершины-концы растворённых внутренних рёбер растворяются тоже
@@ -33,11 +33,12 @@
  * только из пропускаемых рёбер или все регионы замкнуты (пустой контур).
  */
 import type { EditableMesh, FaceMaterial } from '../mesh';
-import { extractEdges, type EdgeTable } from './edges';
+import { edgeKey, extractEdges, type EdgeTable } from './edges';
 import { buildDissolveRegions, type DissolveRegion } from './dissolve';
 import { buildCascadeEdgeKeys, type DissolveEdgesOptions } from './dissolveCascade';
-import { pairKey, triangulatePolygon3D } from './earClip';
-import { DEFAULT_TOPOLOGY_EPSILON, type Vec3 } from './helpers';
+import { pairKey } from './earClip';
+import { triangulateRegion } from './regionTriangulation';
+import type { Vec3 } from './helpers';
 
 export function dissolveEdges(
   mesh: EditableMesh,
@@ -134,6 +135,19 @@ function forbiddenPairsForRegion(
     if (j < 0) continue;
     pairs.add(pairKey(i, j));
   }
+  // Существующие рёбра сетки между НЕсоседними вершинами контура — это
+  // диагонали transferred-квадов и растворённые внутренние рёбра. Повторное
+  // создание такой хорды триангуляцией даёт ребро с 3–4 гранями
+  // (не-манифолд, T-junction) — запрещаем.
+  const n = region.loop.length;
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      if (table.edges.has(edgeKey(region.loop[i], region.loop[j]))) {
+        pairs.add(pairKey(i, j));
+      }
+    }
+  }
   return pairs;
 }
 
@@ -184,12 +198,12 @@ function emitRegion(
       return;
     }
   }
-  // fallbackFan: контур региона может быть неплоским (ребро между гранями
-  // в разных плоскостях — куб, сфера); проекция вырождается → веер
-  emit(
-    triangulatePolygon3D(corners, DEFAULT_TOPOLOGY_EPSILON, {
-      fallbackFan: true,
-      forbiddenPairs: forbidden,
-    }),
-  );
+  // Общий триангулятор регионов (как в dissolveFaces): ear clipping в
+  // нескольких плоскостях проекции + веера, победитель — по дефектам в 3D
+  // (вырожденные треугольники, перекрытия, нормали внутрь), перевёрнутые
+  // разворачиваются. Контур у полюса сферы — неплоская «звезда»: без
+  // дефект-скоринга fallbackFan резал поверхность внутрь (баг dissolve
+  // рёбер «до оси сферы»). forbiddenPairs — не восстанавливать растворённые
+  // рёбра региона.
+  emit(triangulateRegion(mesh, region, corners, { forbiddenPairs: forbidden }));
 }

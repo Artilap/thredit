@@ -16,16 +16,27 @@ export interface DissolveRegion {
   /** Исходные грани региона (по возрастанию индекса) */
   faces: number[];
   /**
-   * Граничный контур: логические вершины в порядке обхода по winding
-   * граней региона. Рёбра контура — пары (loop[i] → loop[i+1 mod n]).
+   * Первый (основной) граничный контур: логические вершины в порядке
+   * обхода по winding граней региона. Рёбра контура — пары
+   * (loop[i] → loop[i+1 mod n]). Все контуры ориентированы одинаково:
+   * интерьер региона слева при взгляде снаружи (сторона нормалей граней).
    */
   loop: number[];
   /**
-   * Для каждой вершины контура — репрезентативная физическая копия
-   * внутри региона (для чтения positions/colors/uvs).
+   * Для каждой вершины основного контура — репрезентативная физическая
+   * копия внутри региона (для чтения positions/colors/uvs).
    */
   copyOf: number[];
+  /**
+   * Дополнительные контуры границы. Пусто для односвязных регионов;
+   * один дополнительный контур — регион-«кольцо» (например, полный ряд
+   * граней вокруг сферы: граница — верхняя и нижняя окружности);
+   * ≥2 — сложный регион (триангулируется fallback'ом: грани переносятся
+   * без изменений).
+   */
+  otherLoops: Array<{ loop: number[]; copyOf: number[] }>;
 }
+
 
 interface HalfEdge {
   from: number;
@@ -75,8 +86,11 @@ class DisjointSet {
  *
  * Регион с пустым контуром (растворены все рёбра замкнутого меша)
  * не попадает в результат — dissolveEdges сохранит его грани как есть.
- * Сложный контур (вершина встречается в контуре дважды, «бабочка»)
- * — Error: v1 поддерживает только простые односвязные регионы.
+ * Регион-«кольцо» (граница из двух циклов, например полный ряд граней
+ * вокруг сферы) извлекается с двумя контурами и триангулируется
+ * «переправой» между ними (regionBand.ts). Контуры «бабочки» (вершина
+ * встречается в контуре дважды) — Error: v1 поддерживает только
+ * простые циклы в каждом контуре.
  */
 export interface DissolvePlan {
   regions: DissolveRegion[];
@@ -164,10 +178,11 @@ export function isDegenerateFlap(faceA: number, faceB: number, table: EdgeTable)
 }
 
 /**
- * Извлекает регион: упорядоченный граничный контур (обход half-edge'ов
- * по winding граней региона) и репрезентативные копии вершин.
- * Старт — half-edge с минимальной вершиной `from` (детерминизм).
- * Возвращает null, если контур пуст.
+ * Извлекает регион: граничные контуры (обход half-edge'ов по winding
+ * граней региона) и репрезентативные копии вершин. Односвязный регион
+ * даёт один контур, регион-«кольцо» — два (внешний + внутренний).
+ * Старт каждого контура — half-edge с минимальной вершиной `from`
+ * (детерминизм). Возвращает null, если контуров нет.
  */
 function extractRegion(
   faces: Set<number>,
@@ -198,39 +213,51 @@ function extractRegion(
     }
   }
 
-  const start = findStartHalf(outgoing);
-  if (!start) return null;
-
-  const used = new Set<string>([halfKey(start)]);
-  const loop: number[] = [start.from];
-  const copyOf: number[] = [start.copyFrom];
-  let current = start;
-  while (current.to !== start.from) {
-    const candidates = outgoing.get(current.to) ?? [];
-    const next = candidates.find((h) => !used.has(halfKey(h)));
-    if (!next) {
-      throw new Error('[thredit] dissolveEdges: complex region (broken boundary loop)');
+  const used = new Set<string>();
+  const loops: Array<{ loop: number[]; copyOf: number[] }> = [];
+  for (;;) {
+    const start = findStartHalf(outgoing, used);
+    if (!start) break;
+    used.add(halfKey(start));
+    const loop: number[] = [start.from];
+    const copyOf: number[] = [start.copyFrom];
+    let current = start;
+    while (current.to !== start.from) {
+      const candidates = outgoing.get(current.to) ?? [];
+      const next = candidates.find((h) => !used.has(halfKey(h)));
+      if (!next) {
+        throw new Error('[thredit] dissolve: broken boundary loop');
+      }
+      used.add(halfKey(next));
+      loop.push(current.to);
+      copyOf.push(next.copyFrom);
+      current = next;
     }
-    used.add(halfKey(next));
-    loop.push(current.to);
-    copyOf.push(next.copyFrom);
-    current = next;
+    if (loop.length < 3) {
+      throw new Error(`[thredit] dissolve: degenerate region boundary (${loop.length} vertices)`);
+    }
+    loops.push({ loop, copyOf });
   }
-  if (used.size !== countHalfEdges(outgoing)) {
-    throw new Error('[thredit] dissolveEdges: complex region (boundary has multiple loops)');
-  }
-  if (loop.length < 3) {
-    throw new Error(`[thredit] dissolveEdges: degenerate region boundary (${loop.length} vertices)`);
-  }
+  if (loops.length === 0) return null;
 
-  return { faces: [...faces].sort((a, b) => a - b), loop, copyOf };
+  const [first, ...rest] = loops;
+  return {
+    faces: [...faces].sort((a, b) => a - b),
+    loop: first.loop,
+    copyOf: first.copyOf,
+    otherLoops: rest,
+  };
 }
 
 /** Стартовый half-edge: минимальный `from`, при равенстве — минимальный `to` */
-function findStartHalf(outgoing: Map<number, HalfEdge[]>): HalfEdge | null {
+function findStartHalf(
+  outgoing: Map<number, HalfEdge[]>,
+  used: ReadonlySet<string>,
+): HalfEdge | null {
   let best: HalfEdge | null = null;
   for (const list of outgoing.values()) {
     for (const half of list) {
+      if (used.has(halfKey(half))) continue;
       if (
         best === null ||
         half.from < best.from ||
@@ -241,10 +268,4 @@ function findStartHalf(outgoing: Map<number, HalfEdge[]>): HalfEdge | null {
     }
   }
   return best;
-}
-
-function countHalfEdges(outgoing: Map<number, HalfEdge[]>): number {
-  let count = 0;
-  for (const list of outgoing.values()) count += list.length;
-  return count;
 }

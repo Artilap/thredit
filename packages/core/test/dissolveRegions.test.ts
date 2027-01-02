@@ -141,7 +141,7 @@ describe('buildDissolveRegions', () => {
     expect(regions[0].loop).not.toContain(centerLogical);
   });
 
-  it('кольцо вокруг исключённого квада (аннул) — Error о нескольких контурах', () => {
+  it('кольцо вокруг исключённого квада (аннул) — регион с двумя контурами', () => {
     const mesh = createGridMesh(3, 3);
     const { table } = setup(mesh);
     // 8 рёбер между соседними «кольцевыми» квадами вокруг центра (1,1)-(2,2):
@@ -157,7 +157,13 @@ describe('buildDissolveRegions', () => {
     // 16 рёбер между «кольцевыми» квадами вокруг центра: 8 линий сетки +
     // 8 диагоналей кольцевых квадов (все с 2 гранями вне центрального квада)
     expect(ring.size).toBe(16);
-    expect(() => buildDissolveRegions(mesh, ring, table)).toThrowError(/multiple loops/);
+    const { regions } = buildDissolveRegions(mesh, ring, table);
+    expect(regions).toHaveLength(1);
+    // Внешняя граница (периметр сетки 3×3 — 12 вершин) + внутренняя
+    // «дырка» вокруг центрального квада (4 вершины)
+    expect(regions[0].loop).toHaveLength(12);
+    expect(regions[0].otherLoops).toHaveLength(1);
+    expect(regions[0].otherLoops[0].loop).toHaveLength(4);
   });
 
   it('граничное ребро сетки — no-op (регионов нет)', () => {

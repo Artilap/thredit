@@ -23,14 +23,16 @@
  *    атрибуты (positions/colors/uvs) берутся из репрезентативных копий
  *    вершин контура; faceMaterials переиндексируются.
  *
- * Ограничение v1: выделение-«кольцо» (компонента связности, чей
- * граничный контур состоит из нескольких циклов, например полный ряд
- * вокруг сферы) выбрасывает Error — вызывающий код ловит и логирует,
- * меш не меняется.
+ * Ограничение v1: регион из ≥3 контуров границы (сложное нетривиальное
+ * выделение) не триангулируется — его грани переносятся без изменений
+ * (растворение для такого региона — no-op). Регион-«кольцо» (два
+ * контура, например полный ряд граней вокруг сферы) заполняется
+ * «переправой» между контурами (regionBand.ts).
  */
 import type { EditableMesh, FaceMaterial } from '../mesh';
 import { extractEdges, type EdgeTable } from './edges';
 import { buildDissolveRegions, type DissolveRegion } from './dissolve';
+import { triangulateBand } from './regionBand';
 import { triangulateRegion } from './regionTriangulation';
 import type { Vec3 } from './helpers';
 
@@ -159,20 +161,46 @@ function emitRegion(
   hasColors: boolean,
   hasUvs: boolean,
 ): number {
-  const corners: Vec3[] = region.copyOf.map((copy) => [
+  // Регион из ≥3 контуров: fallback v1 — перенос исходных граней региона
+  // без изменений (внутренние рёбра остаются; меш остаётся валидным)
+  if (region.otherLoops.length > 1) {
+    let outFace = startFace;
+    for (const face of region.faces) {
+      for (let slot = 0; slot < 3; slot++) {
+        appendCopy(face * 3 + slot, mesh, positions, colors, uvs, hasColors, hasUvs);
+      }
+      const material = mesh.faceMaterials.get(face);
+      if (material) faceMaterials.set(outFace, material);
+      outFace++;
+    }
+    return region.faces.length;
+  }
+
+  // Плоский (односвязный) регион или регион-«кольцо»: вершины всех
+  // контуров складываются в один массив, кольцо заполняется «переправой»
+  const flatCopyOf = [region.copyOf, ...region.otherLoops.map((l) => l.copyOf)].flat();
+  const corners: Vec3[] = flatCopyOf.map((copy) => [
     mesh.positions[copy * 3],
     mesh.positions[copy * 3 + 1],
     mesh.positions[copy * 3 + 2],
   ]);
-  const triangles = triangulateRegion(mesh, region, corners);
+  const loopA = Array.from({ length: region.copyOf.length }, (_, k) => k);
+  const loopB = Array.from(
+    { length: flatCopyOf.length - region.copyOf.length },
+    (_, k) => region.copyOf.length + k,
+  );
+  const triangles =
+    region.otherLoops.length === 1
+      ? triangulateBand(mesh, region, corners, loopA, loopB)
+      : triangulateRegion(mesh, region, corners);
   const material = mesh.faceMaterials.get(region.faces[0]);
-  let outFace = startFace;
+  let out = startFace;
   for (const [a, b, c] of triangles) {
     for (const corner of [a, b, c]) {
-      appendCopy(region.copyOf[corner], mesh, positions, colors, uvs, hasColors, hasUvs);
+      appendCopy(flatCopyOf[corner], mesh, positions, colors, uvs, hasColors, hasUvs);
     }
-    if (material) faceMaterials.set(outFace, material);
-    outFace++;
+    if (material) faceMaterials.set(out, material);
+    out++;
   }
   return triangles.length;
 }

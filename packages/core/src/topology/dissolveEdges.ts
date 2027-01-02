@@ -26,6 +26,10 @@
  *  - регион из 2 треугольников ретриангулируется строго по ДРУГОЙ диагонали
  *    (v3-v4): выбор исходной диагонали (v1-v2) восстановил бы растворённое
  *    ребро — растворение стало бы визуальным no-op;
+ *  - регион-«кольцо» (граница из 2 контуров, например после растворения
+ *    широтного кольца рёбер на сфере) заполняется «переправой» между
+ *    контурами (regionBand.ts);
+ *  - регион из ≥3 контуров: fallback v1 — грани переносятся без изменений;
  *  - non-manifold, граничные и исчезнувшие рёбра пропускаются;
  *  - вырожденный «флаг» (2 зеркальные грани) отбрасывается целиком.
  *
@@ -37,6 +41,7 @@ import { edgeKey, extractEdges, type EdgeTable } from './edges';
 import { buildDissolveRegions, type DissolveRegion } from './dissolve';
 import { buildCascadeEdgeKeys, type DissolveEdgesOptions } from './dissolveCascade';
 import { pairKey } from './earClip';
+import { triangulateBand } from './regionBand';
 import { triangulateRegion } from './regionTriangulation';
 import type { Vec3 } from './helpers';
 
@@ -160,7 +165,23 @@ function emitRegion(
   faceMaterials: Map<number, FaceMaterial>,
   nextFaceIndex: () => number,
 ): void {
-  const corners: Vec3[] = region.copyOf.map((copy) => [
+  // Регион из ≥3 контуров границы: fallback v1 — перенос исходных граней
+  // региона без изменений (меш остаётся валидным, растворение — частичный
+  // no-op)
+  if (region.otherLoops.length > 1) {
+    for (const face of region.faces) {
+      for (let slot = 0; slot < 3; slot++) appendCopy(face * 3 + slot);
+      const faceMaterial = mesh.faceMaterials.get(face);
+      if (faceMaterial) faceMaterials.set(nextFaceIndex(), faceMaterial);
+      else nextFaceIndex();
+    }
+    return;
+  }
+
+  // Плоский (односвязный) регион или регион-«кольцо»: вершины всех
+  // контуров — в один плоский массив (индексы треугольников сквозные)
+  const flatCopyOf = [region.copyOf, ...region.otherLoops.map((l) => l.copyOf)].flat();
+  const corners: Vec3[] = flatCopyOf.map((copy) => [
     mesh.positions[copy * 3],
     mesh.positions[copy * 3 + 1],
     mesh.positions[copy * 3 + 2],
@@ -168,9 +189,9 @@ function emitRegion(
   const emit = (triangles: Array<[number, number, number]>): void => {
     const material = mesh.faceMaterials.get(region.faces[0]);
     for (const [a, b, c] of triangles) {
-      appendCopy(region.copyOf[a]);
-      appendCopy(region.copyOf[b]);
-      appendCopy(region.copyOf[c]);
+      appendCopy(flatCopyOf[a]);
+      appendCopy(flatCopyOf[b]);
+      appendCopy(flatCopyOf[c]);
       if (material) faceMaterials.set(nextFaceIndex(), material);
       else nextFaceIndex();
     }
@@ -182,7 +203,7 @@ function emitRegion(
   // (визуальный no-op). Winding сохраняется: треугольники — подпоследователь-
   // ности цикла контура. Ветка обрабатывает и неплоские квады (fan fallback
   // здесь не нужен — явная диагональ не зависит от проекции).
-  if (region.faces.length === 2 && corners.length === 4) {
+  if (region.otherLoops.length === 0 && region.faces.length === 2 && corners.length === 4) {
     if (forbidden.has(pairKey(0, 2))) {
       emit([
         [0, 1, 3],
@@ -197,6 +218,15 @@ function emitRegion(
       ]);
       return;
     }
+  }
+  // Регион-«кольцо» (2 контура): заполнение «переправой» между контурами
+  // (regionBand.ts) — forbiddenPairs (в терминах одного контура) неприменимы
+  if (region.otherLoops.length === 1) {
+    const n = region.copyOf.length;
+    const loopA = Array.from({ length: n }, (_, k) => k);
+    const loopB = Array.from({ length: flatCopyOf.length - n }, (_, k) => n + k);
+    emit(triangulateBand(mesh, region, corners, loopA, loopB));
+    return;
   }
   // Общий триангулятор регионов (как в dissolveFaces): ear clipping в
   // нескольких плоскостях проекции + веера, победитель — по дефектам в 3D
